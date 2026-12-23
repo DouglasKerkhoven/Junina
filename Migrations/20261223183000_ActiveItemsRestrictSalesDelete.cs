@@ -39,6 +39,7 @@ public partial class ActiveItemsRestrictSalesDelete : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("PRAGMA defer_foreign_keys = ON;");
         migrationBuilder.Sql("""
             CREATE TABLE "Venda_new" (
                 "Id" INTEGER NOT NULL CONSTRAINT "PK_Venda" PRIMARY KEY AUTOINCREMENT,
@@ -56,8 +57,17 @@ public partial class ActiveItemsRestrictSalesDelete : Migration
             CREATE INDEX "IX_Venda_ItemId" ON "Venda" ("ItemId");
             """);
 
-        migrationBuilder.DropColumn(
-            name: "Ativo",
-            table: "Itens");
+        migrationBuilder.Sql("""
+            CREATE TABLE "Itens_new" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Itens" PRIMARY KEY AUTOINCREMENT,
+                "Descricao" TEXT NOT NULL,
+                "Valor" TEXT NOT NULL,
+                "Quantidade" INTEGER NOT NULL
+            );
+            INSERT INTO "Itens_new" ("Id","Descricao","Valor","Quantidade")
+                SELECT "Id","Descricao","Valor","Quantidade" FROM "Itens";
+            DROP TABLE "Itens";
+            ALTER TABLE "Itens_new" RENAME TO "Itens";
+            """);
     }
 }
