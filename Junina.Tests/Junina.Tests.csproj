@@ -20,6 +20,19 @@
 
   <ItemGroup>
     <ProjectReference Include="..\curitibano.microservico.junina.csproj" />
+    <ProjectReference Include="..\Junina.DatabaseTools\Junina.DatabaseTools.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyDatabaseToolsToTestOutput" AfterTargets="Build">
+    <PropertyGroup>
+      <DatabaseToolsOutput>$(MSBuildThisFileDirectory)..\Junina.DatabaseTools\bin\$(Configuration)\net10.0\</DatabaseToolsOutput>
+      <DatabaseToolsTestOutput>$(OutDir)DatabaseTools\</DatabaseToolsTestOutput>
+    </PropertyGroup>
+    <ItemGroup>
+      <DatabaseToolsArtifacts Include="$(DatabaseToolsOutput)**\*" />
+    </ItemGroup>
+    <MakeDir Directories="$(DatabaseToolsTestOutput)" />
+    <Copy SourceFiles="@(DatabaseToolsArtifacts)" DestinationFiles="@(DatabaseToolsArtifacts->'$(DatabaseToolsTestOutput)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>
