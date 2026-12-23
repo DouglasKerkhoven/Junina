@@ -504,6 +504,77 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         Assert.Equal(expected, parsed);
     }
 
+    [Fact]
+    public async Task VendaDeItemInativoRejeitaEProtegeEstoqueVendaEFluxoLegado()
+    {
+        var item = await CriarItem("Milho", 4m, 7);
+        await _items.Desativar(item.Id);
+        var service = new RegistrarVendaService(_context);
+        var error = await Assert.ThrowsAsync<VendaException>(() => service.RegistrarAsync(Command(1, (item.Id, 2))));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal(7, (await _context.Itens.IgnoreQueryFilters().SingleAsync(x => x.Id == item.Id)).Quantidade);
+        Assert.Empty(await _sales.ObterTodos());
+
+        var legacy = new BaixarItemCommandHandler(service, _items);
+        var legacyError = await Assert.ThrowsAsync<VendaException>(() =>
+            legacy.Handle(new BaixarItemCommand { ItemId = item.Id, QtdVendida = 1, FormaId = 1 }, CancellationToken.None));
+        Assert.Equal(409, legacyError.StatusCode);
+    }
+
+    [Fact]
+    public async Task CestaComItemInativoFazRollbackIntegral()
+    {
+        var active = await CriarItem("Ativo", 3m, 9);
+        var inactive = await CriarItem("Inativo", 5m, 6);
+        await _items.Desativar(inactive.Id);
+
+        var error = await Assert.ThrowsAsync<VendaException>(() =>
+            new RegistrarVendaService(_context).RegistrarAsync(Command(1, (active.Id, 2), (inactive.Id, 1)));
+
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal(9, (await _items.ObterPorId(active.Id))!.Quantidade);
+        Assert.Equal(6, (await _context.Itens.IgnoreQueryFilters().SingleAsync(x => x.Id == inactive.Id)).Quantidade);
+        Assert.Empty(await _sales.ObterTodos());
+    }
+
+    [Fact]
+    public async Task DesativacaoPreservaRelatorioHistoricoEListaOperacional()
+    {
+        var item = await CriarItem("Histórico", 6m, 5);
+        var service = new RegistrarVendaService(_context);
+        var result = await service.RegistrarAsync(Command(2, (item.Id, 2)));
+        var saleId = Assert.Single(result).Id;
+
+        Assert.True(await _items.Desativar(item.Id));
+        Assert.True(await _items.Desativar(item.Id));
+        Assert.DoesNotContain(await _items.ObterTodos(), x => x.Id == item.Id);
+        Assert.Null(await _items.ObterPorId(item.Id));
+
+        var report = await _sales.ObterTodos();
+        var sale = Assert.Single(report);
+        Assert.Equal(saleId, sale.Id);
+        Assert.NotNull(sale.Item);
+        Assert.False(sale.Item.Ativo);
+        Assert.Equal(12m, sale.ValorTotal);
+    }
+
+    [Fact]
+    public async Task RetryIdempotenteAposDesativacaoPreservaRespostaOriginal()
+    {
+        var item = await CriarItem("Histórico idempotente", 2m, 10);
+        var key = Guid.NewGuid();
+        var service = new RegistrarVendaService(_context);
+        var original = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), key);
+        await _items.Desativar(item.Id);
+
+        var retry = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), key);
+
+        Assert.True(retry.Replayed);
+        Assert.Equal(original.ResponseBody, retry.ResponseBody);
+        Assert.Equal(7, (await _context.Itens.IgnoreQueryFilters().SingleAsync(x => x.Id == item.Id)).Quantidade);
+        Assert.Single(await _sales.ObterTodos());
+    }
+
     private static int[] ReadSaleIds(string json)
     {
         using var document = System.Text.Json.JsonDocument.Parse(json);
