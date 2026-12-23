@@ -274,6 +274,232 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task VendaIdempotente_PrimeiraChaveNovaRegistraEGuardaResposta()
+    {
+        var item = await CriarItem("Milho", 4m, 8);
+        var key = Guid.NewGuid();
+        var result = await new RegistrarVendaService(_context).RegistrarIdempotenteAsync(Command(2, (item.Id, 2)), key);
+
+        Assert.False(result.Replayed);
+        Assert.Equal(200, result.ResponseStatusCode);
+        Assert.Single(result.Vendas);
+        Assert.Single(await _context.IdempotencyRecords.ToListAsync());
+        Assert.Single(await _sales.ObterTodos());
+        Assert.Equal(6, (await _items.ObterPorId(item.Id))!.Quantidade);
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_RepeticaoRetornaRespostaEIdsOriginaisSemNovaBaixa()
+    {
+        var item = await CriarItem("Milho", 4m, 8);
+        var key = Guid.NewGuid();
+        var service = new RegistrarVendaService(_context);
+        var request = Command(2, (item.Id, 2));
+
+        var first = await service.RegistrarIdempotenteAsync(request, key);
+        var replay = await service.RegistrarIdempotenteAsync(request, key);
+
+        Assert.False(first.Replayed);
+        Assert.True(replay.Replayed);
+        Assert.Equal(first.ResponseStatusCode, replay.ResponseStatusCode);
+        Assert.Equal(first.ResponseBody, replay.ResponseBody);
+        Assert.Equal(ReadSaleIds(first.ResponseBody), ReadSaleIds(replay.ResponseBody));
+        Assert.Equal(6, (await _items.ObterPorId(item.Id))!.Quantidade);
+        Assert.Single(await _sales.ObterTodos());
+        Assert.Single(await _context.IdempotencyRecords.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("payment")]
+    [InlineData("item")]
+    [InlineData("quantity")]
+    public async Task VendaIdempotente_MesmaChaveComConteudoDiferenteRetorna409(string change)
+    {
+        var firstItem = await CriarItem("Milho", 4m, 10);
+        var otherItem = await CriarItem("Pamonha", 7m, 10);
+        var key = Guid.NewGuid();
+        var service = new RegistrarVendaService(_context);
+        await service.RegistrarIdempotenteAsync(Command(1, (firstItem.Id, 2)), key);
+
+        var changed = change switch
+        {
+            "payment" => Command(2, (firstItem.Id, 2)),
+            "item" => Command(1, (otherItem.Id, 2)),
+            _ => Command(1, (firstItem.Id, 3))
+        };
+        var error = await Assert.ThrowsAsync<VendaException>(() => service.RegistrarIdempotenteAsync(changed, key));
+
+        Assert.Equal(409, error.StatusCode);
+        Assert.Single(await _sales.ObterTodos());
+        Assert.Equal(8, (await _items.ObterPorId(firstItem.Id))!.Quantidade);
+        Assert.Equal(10, (await _items.ObterPorId(otherItem.Id))!.Quantidade);
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_OrdemDiferenteDaCestaReproduzMesmoResultado()
+    {
+        var firstItem = await CriarItem("Milho", 4m, 8);
+        var secondItem = await CriarItem("Pamonha", 7m, 8);
+        var key = Guid.NewGuid();
+        var service = new RegistrarVendaService(_context);
+
+        var first = await service.RegistrarIdempotenteAsync(Command(1, (firstItem.Id, 1), (secondItem.Id, 2)), key);
+        var replay = await service.RegistrarIdempotenteAsync(Command(1, (secondItem.Id, 2), (firstItem.Id, 1)), key);
+
+        Assert.True(replay.Replayed);
+        Assert.Equal(first.ResponseBody, replay.ResponseBody);
+        Assert.Equal(7, (await _items.ObterPorId(firstItem.Id))!.Quantidade);
+        Assert.Equal(6, (await _items.ObterPorId(secondItem.Id))!.Quantidade);
+        Assert.Equal(2, (await _sales.ObterTodos()).Count);
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_ChaveVaziaERejeitadaPeloHandler()
+    {
+        var handler = new RegistrarVendaCommandHandler(new RegistrarVendaService(_context));
+        var error = await Assert.ThrowsAsync<VendaException>(() =>
+            handler.Handle(Command(1, (1, 1)), CancellationToken.None));
+
+        Assert.Equal(400, error.StatusCode);
+        Assert.Empty(await _context.IdempotencyRecords.ToListAsync());
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_DuasRequisicoesSimultaneasComMesmaChaveReproduzemResultado()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"junina-idempotent-same-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = new DbContextOptionsBuilder<JuninaDbContext>()
+                .UseSqlite($"Data Source={path};Default Timeout=10")
+                .Options;
+            int itemId;
+            await using (var seed = new JuninaDbContext(options))
+            {
+                await seed.Database.EnsureCreatedAsync();
+                var item = new Item { Descricao = "Milho", Valor = 4m, Quantidade = 5 };
+                seed.Itens.Add(item);
+                await seed.SaveChangesAsync();
+                itemId = item.Id;
+            }
+
+            var key = Guid.NewGuid();
+            async Task<RegistrarVendaResult> Send()
+            {
+                await using var context = new JuninaDbContext(options);
+                return await new RegistrarVendaService(context).RegistrarIdempotenteAsync(Command(1, (itemId, 3)), key);
+            }
+
+            var outcomes = await Task.WhenAll(Task.Run(Send), Task.Run(Send));
+            Assert.Equal(outcomes[0].ResponseBody, outcomes[1].ResponseBody);
+            Assert.Single(outcomes.Where(x => !x.Replayed));
+            await using var verify = new JuninaDbContext(options);
+            Assert.Equal(2, (await verify.Itens.SingleAsync(x => x.Id == itemId)).Quantidade);
+            Assert.Single(await verify.Venda.ToListAsync());
+            Assert.Single(await verify.IdempotencyRecords.ToListAsync());
+        }
+        finally
+        {
+            RemoveSqliteFile(path);
+        }
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_ChavesDiferentesRegistramDuasOperacoes()
+    {
+        var item = await CriarItem("Milho", 4m, 10);
+        var service = new RegistrarVendaService(_context);
+
+        var first = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), Guid.NewGuid());
+        var second = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), Guid.NewGuid());
+
+        Assert.False(first.Replayed);
+        Assert.False(second.Replayed);
+        Assert.Equal(5, (await _items.ObterPorId(item.Id))!.Quantidade);
+        Assert.Equal(2, (await _sales.ObterTodos()).Count);
+        Assert.Equal(2, (await _context.IdempotencyRecords.ToListAsync()).Count);
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_FalhaAntesDoCommitReverteChaveEstoqueEVendaEPermiteRetry()
+    {
+        var item = await CriarItem("Pamonha", 7m, 5);
+        var key = Guid.NewGuid();
+        var service = new RegistrarVendaService(_context);
+        await _context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER FailIdempotentSale
+            BEFORE INSERT ON Venda
+            BEGIN
+                SELECT RAISE(ABORT, 'forced test failure');
+            END;
+            """);
+
+        await Assert.ThrowsAsync<SqliteException>(() =>
+            service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key));
+
+        Assert.Equal(5, (await _items.ObterPorId(item.Id))!.Quantidade);
+        Assert.Empty(await _sales.ObterTodos());
+        Assert.Empty(await _context.IdempotencyRecords.ToListAsync());
+
+        await _context.Database.ExecuteSqlRawAsync("DROP TRIGGER FailIdempotentSale;");
+        var retry = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key);
+        Assert.False(retry.Replayed);
+        Assert.Equal(3, (await _items.ObterPorId(item.Id))!.Quantidade);
+        Assert.Single(await _sales.ObterTodos());
+        Assert.Single(await _context.IdempotencyRecords.ToListAsync());
+    }
+
+    [Fact]
+    public async Task VendaIdempotente_EstoqueInsuficienteNaoPersisteChaveNemVenda()
+    {
+        var item = await CriarItem("Milho", 4m, 1);
+        var error = await Assert.ThrowsAsync<VendaException>(() =>
+            new RegistrarVendaService(_context).RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), Guid.NewGuid()));
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal(1, (await _items.ObterPorId(item.Id))!.Quantidade);
+        Assert.Empty(await _sales.ObterTodos());
+        Assert.Empty(await _context.IdempotencyRecords.ToListAsync());
+    }
+
+    [Fact]
+    public async Task MigracaoAdicionaTabelaEIndiceUnicoEmSQLiteIsolado()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"junina-migration-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = new DbContextOptionsBuilder<JuninaDbContext>()
+                .UseSqlite($"Data Source={path};Default Timeout=10")
+                .Options;
+            await using var context = new JuninaDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var uniqueIndexes = await context.Database
+                .SqlQueryRaw<string>("SELECT name AS Value FROM pragma_index_list('IdempotencyRecords') WHERE [unique] = 1")
+                .ToListAsync();
+            Assert.Contains("IX_IdempotencyRecords_IdempotencyKey", uniqueIndexes);
+        }
+        finally
+        {
+            RemoveSqliteFile(path);
+        }
+    }
+
+    private static int[] ReadSaleIds(string json)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        return document.RootElement.EnumerateArray()
+            .Select(item => item.GetProperty("id").GetInt32())
+            .ToArray();
+    }
+
+    private static void RemoveSqliteFile(string path)
+    {
+        if (File.Exists(path)) File.Delete(path);
+        if (File.Exists(path + "-wal")) File.Delete(path + "-wal");
+        if (File.Exists(path + "-shm")) File.Delete(path + "-shm");
+    }
+
     private static RegistrarVendaCommand Command(int payment, params (int ItemId, int Quantity)[] lines)
         => new()
         {
