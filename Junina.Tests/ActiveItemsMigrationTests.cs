@@ -40,6 +40,7 @@ public sealed class ActiveItemsMigrationTests
             var options = new DbContextOptionsBuilder<JuninaDbContext>().UseSqlite(cs).Options;
             await using var context = new JuninaDbContext(options);
             await context.Database.MigrateAsync();
+            await context.Database.OpenConnectionAsync();
 
             var items = await context.Itens.OrderBy(x => x.Id).Select(x => new ItemRow(x.Id,x.Descricao,x.Valor,x.Quantidade,x.Ativo)).ToArrayAsync();
             var sales = await context.Venda.OrderBy(x => x.Id).Select(x => new VendaRow(x.Id,x.ItemId,x.DataVenda.ToString("yyyy-MM-dd HH:mm:ss"),x.Quantidade,x.ValorTotal,x.FormaId)).ToArrayAsync();
