@@ -20,7 +20,7 @@ O cliente envia UUID estável por tentativa e deve persistir a chave e o snapsho
 
 ## Validação
 
-A migration foi exercitada em SQLite isolado por teste automatizado, sem tocar `itens.db`. Na revisão anterior, o backend registrou 32/32 testes aprovados no CI (commit `0c692dd`); os testes adicionais de parser e os commits posteriores precisam de nova execução para confirmar o estado atual. A validação completa do frontend depende de adequar os testes e conectar todos os fluxos de venda ao gerenciador de tentativa. Até isso ocorrer, a Fase 1.3 não está concluída.
+A migration foi exercitada em SQLite isolado por teste automatizado, sem tocar `itens.db`. O CI do backend no commit `ebef3cc71e52a6e01272b392bb731dbd517d949c` concluiu com sucesso: restore, build Release e testes passaram (run 42, GitHub Actions). O frontend ainda está em validação; o run 28 foi disparado e estava em andamento no momento desta atualização. Até a conclusão verde do frontend, a fase não está validada por completo.
 
 ## Operação e riscos
 
