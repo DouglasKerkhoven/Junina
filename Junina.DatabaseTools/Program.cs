@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
@@ -17,52 +19,58 @@ try
         case "inspect":
         case "verify":
         {
-            if (!File.Exists(source)) throw new FileNotFoundException("SQLite file not found.", source);
-            var inspection = await InspectAsync(source);
-            Console.WriteLine(JsonSerializer.Serialize(inspection, new JsonSerializerOptions { WriteIndented = true }));
-            return command == "verify" && (inspection.Integrity != "ok" || inspection.ForeignKeyViolations != 0 || inspection.MissingTables.Length != 0) ? 1 : 0;
+            var report = await InspectAsync(source);
+            Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            return IsValid(report) ? 0 : 1;
         }
         case "backup":
         {
             if (args.Length != 3) throw new ArgumentException("backup requires an explicit destination path.");
             var destination = Absolute(args[2]);
-            if (source.Equals(destination, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Source and destination must differ.");
-            if (File.Exists(destination)) throw new IOException("Destination exists; refusing to overwrite it.");
+            if (SamePath(source, destination)) throw new ArgumentException("Source and destination must differ.");
             if (IsInsideRepository(destination)) throw new IOException("Backups must be stored outside the repository.");
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var sourceReport = await InspectAsync(source);
+            EnsureValid(sourceReport, "Source database");
             await BackupAsync(source, destination);
-            var report = await InspectAsync(destination);
-            await using var backupStream = File.OpenRead(destination);
-            var hash = Convert.ToHexString(await SHA256.HashDataAsync(backupStream));
-            if (report.Integrity != "ok" || report.ForeignKeyViolations != 0) throw new InvalidDataException("Backup validation failed.");
-            Console.WriteLine(JsonSerializer.Serialize(new { source, destination, sha256 = hash, report }, new JsonSerializerOptions { WriteIndented = true }));
-            return 0;
+            try
+            {
+                var backupReport = await InspectAsync(destination);
+                EnsureEquivalent(sourceReport, backupReport);
+                await using var stream = File.OpenRead(destination);
+                var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+                Console.WriteLine(JsonSerializer.Serialize(new { source, destination, sha256 = hash, report = backupReport }, new JsonSerializerOptions { WriteIndented = true }));
+                return 0;
+            }
+            catch
+            {
+                File.Delete(destination);
+                throw;
+            }
         }
         case "restore-test":
         {
+            var sourceReport = await InspectAsync(source);
+            EnsureValid(sourceReport, "Source database");
             var temp = Path.Combine(Path.GetTempPath(), $"junina-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(temp);
             var restored = Path.Combine(temp, "restored.db");
             try
             {
                 await BackupAsync(source, restored);
-                var originalReport = await InspectAsync(source);
                 var restoredReport = await InspectAsync(restored);
-                if (originalReport.Integrity != restoredReport.Integrity ||
-                    originalReport.ItemCount != restoredReport.ItemCount ||
-                    originalReport.SaleCount != restoredReport.SaleCount ||
-                    originalReport.IdempotencyCount != restoredReport.IdempotencyCount ||
-                    !originalReport.Migrations.SequenceEqual(restoredReport.Migrations, StringComparer.Ordinal))
-                    throw new InvalidDataException("Restored copy does not match source diagnostics.");
-                Console.WriteLine(JsonSerializer.Serialize(new { source, restored, passed = true, originalReport, restoredReport }, new JsonSerializerOptions { WriteIndented = true }));
+                EnsureEquivalent(sourceReport, restoredReport);
+                Console.WriteLine(JsonSerializer.Serialize(new { source, restored, passed = true, sourceReport, restoredReport }, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
             }
-            finally { Directory.Delete(temp, recursive: true); }
+            finally
+            {
+                if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+            }
         }
         default: throw new ArgumentException("Command must be inspect, verify, backup, or restore-test.");
     }
 }
-catch (Exception ex)
+catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
 {
     Console.Error.WriteLine($"{ex.GetType().Name}: {ex.Message}");
     return 1;
@@ -73,6 +81,10 @@ static string Absolute(string path)
     if (!Path.IsPathFullyQualified(path)) throw new ArgumentException("An absolute filesystem path is required.");
     return Path.GetFullPath(path);
 }
+
+static bool SamePath(string left, string right) =>
+    string.Equals(Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
 static bool IsInsideRepository(string path)
 {
@@ -89,44 +101,114 @@ static string ReadOnlyConnection(string path) => new SqliteConnectionStringBuild
 static async Task BackupAsync(string source, string destination)
 {
     if (!File.Exists(source)) throw new FileNotFoundException("SQLite file not found.", source);
-    await using (var reservation = new FileStream(destination, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
-        await reservation.FlushAsync();
-    await using var src = new SqliteConnection(ReadOnlyConnection(source));
-    await using var dst = new SqliteConnection(new SqliteConnectionStringBuilder
+    var reserved = false;
+    try
     {
-        DataSource = destination, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false
-    }.ToString());
-    await src.OpenAsync();
-    await dst.OpenAsync();
-    src.BackupDatabase(dst);
+        await using (var reservation = new FileStream(destination, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        {
+            reserved = true;
+            await reservation.FlushAsync();
+        }
+        await using var src = new SqliteConnection(ReadOnlyConnection(source));
+        await using var dst = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = destination, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false
+        }.ToString());
+        await src.OpenAsync();
+        await dst.OpenAsync();
+        src.BackupDatabase(dst);
+    }
+    catch
+    {
+        if (reserved) File.Delete(destination);
+        throw;
+    }
 }
 
 static async Task<Report> InspectAsync(string path)
 {
+    if (!File.Exists(path)) throw new FileNotFoundException("SQLite file not found.", path);
     await using var db = new SqliteConnection(ReadOnlyConnection(path));
     await db.OpenAsync();
-    var version = Convert.ToString(await Scalar(db, "SELECT sqlite_version();")) ?? "unknown";
-    var integrity = Convert.ToString(await Scalar(db, "PRAGMA integrity_check;")) ?? "unknown";
+    var version = Convert.ToString(await Scalar(db, "SELECT sqlite_version();"), CultureInfo.InvariantCulture) ?? "unknown";
+    var integrityRows = await Rows(db, "PRAGMA integrity_check;");
+    var integrity = integrityRows.Count == 1 ? integrityRows[0][0] : string.Join("; ", integrityRows.Select(x => x[0]));
     var fk = await Rows(db, "PRAGMA foreign_key_check;");
-    var tables = await Rows(db, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;");
-    var names = tables.Select(x => x[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-    var migrations = names.Contains("__EFMigrationsHistory")
+    var tables = await Rows(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;");
+    var names = tables.Select(x => x[0]).ToArray();
+    var migrations = names.Contains("__EFMigrationsHistory", StringComparer.OrdinalIgnoreCase)
         ? (await Rows(db, "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId;")).Select(x => x[0]).ToArray()
         : Array.Empty<string>();
-    return new Report(Path.GetFullPath(path), new FileInfo(path).Length, File.GetLastWriteTimeUtc(path), version, integrity, fk.Count,
-        names.Contains("Itens") ? await Count(db, "Itens") : null,
-        names.Contains("Venda") ? await Count(db, "Venda") : null,
-        names.Contains("IdempotencyRecords") ? await Count(db, "IdempotencyRecords") : null,
-        migrations, new[] { "Itens", "Venda", "IdempotencyRecords", "__EFMigrationsHistory" }.Where(n => !names.Contains(n)).ToArray());
+    var missing = new[] { "Itens", "Venda", "IdempotencyRecords", "__EFMigrationsHistory" }.Where(n => !names.Contains(n, StringComparer.OrdinalIgnoreCase)).ToArray();
+    var schemaRows = await Rows(db, "SELECT type, name, tbl_name, COALESCE(sql,'') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name, tbl_name;");
+    var schemaHash = HashText(JsonSerializer.Serialize(schemaRows));
+    var tableHashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
+    foreach (var table in names.OrderBy(x => x, StringComparer.Ordinal))
+        tableHashes[table] = await HashTable(db, table);
+    return new Report(Path.GetFullPath(path), new FileInfo(path).Length, version, integrity, fk.Count,
+        missing, migrations, schemaHash, tableHashes);
 }
+
+static bool IsValid(Report report) => string.Equals(report.Integrity, "ok", StringComparison.OrdinalIgnoreCase) &&
+    report.ForeignKeyViolations == 0 && report.MissingTables.Length == 0;
+
+static void EnsureValid(Report report, string label)
+{
+    if (!IsValid(report))
+        throw new InvalidDataException($"{label} failed validation (integrity={report.Integrity}, foreignKeyViolations={report.ForeignKeyViolations}, missingTables={report.MissingTables.Length}).");
+}
+
+static void EnsureEquivalent(Report source, Report copy)
+{
+    EnsureValid(copy, "Copied database");
+    if (!string.Equals(source.SchemaHash, copy.SchemaHash, StringComparison.Ordinal))
+        throw new InvalidDataException("Restored schema differs from source.");
+    if (!source.Migrations.SequenceEqual(copy.Migrations, StringComparer.Ordinal))
+        throw new InvalidDataException("Restored migration history differs from source.");
+    if (!source.TableHashes.Keys.SequenceEqual(copy.TableHashes.Keys, StringComparer.Ordinal))
+        throw new InvalidDataException("Restored table set differs from source.");
+    foreach (var table in source.TableHashes.Keys)
+        if (!string.Equals(source.TableHashes[table], copy.TableHashes[table], StringComparison.Ordinal))
+            throw new InvalidDataException($"Restored logical contents differ for table '{table}'.");
+}
+
+static async Task<string> HashTable(SqliteConnection db, string table)
+{
+    var quoted = "\"" + table.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    await using var cmd = db.CreateCommand();
+    cmd.CommandText = $"SELECT * FROM {quoted};";
+    await using var reader = await cmd.ExecuteReaderAsync();
+    var rowHashes = new List<string>();
+    while (await reader.ReadAsync())
+    {
+        var row = new StringBuilder();
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            object value = reader.GetValue(i);
+            var encoded = value switch
+            {
+                DBNull => "N:",
+                byte[] bytes => "B:" + Convert.ToHexString(bytes),
+                string text => "T:" + text,
+                long number => "I:" + number.ToString(CultureInfo.InvariantCulture),
+                int number => "I:" + number.ToString(CultureInfo.InvariantCulture),
+                double number => "R:" + number.ToString("R", CultureInfo.InvariantCulture),
+                float number => "R:" + number.ToString("R", CultureInfo.InvariantCulture),
+                _ => "V:" + Convert.ToString(value, CultureInfo.InvariantCulture)
+            } ?? "V:";
+            row.Append(encoded.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(encoded).Append('|');
+        }
+        rowHashes.Add(HashText(row.ToString()));
+    }
+    rowHashes.Sort(StringComparer.Ordinal);
+    return HashText(JsonSerializer.Serialize(new { columns = Enumerable.Range(0, reader.FieldCount).Select(reader.GetName).ToArray(), rows = rowHashes }));
+}
+
+static string HashText(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
 static async Task<object?> Scalar(SqliteConnection db, string sql)
 {
     await using var cmd = db.CreateCommand(); cmd.CommandText = sql; return await cmd.ExecuteScalarAsync();
-}
-static async Task<long> Count(SqliteConnection db, string table)
-{
-    await using var cmd = db.CreateCommand(); cmd.CommandText = $"SELECT COUNT(*) FROM \"{table}\";"; return (long)(await cmd.ExecuteScalarAsync() ?? 0L);
 }
 static async Task<List<string[]>> Rows(SqliteConnection db, string sql)
 {
@@ -136,10 +218,10 @@ static async Task<List<string[]>> Rows(SqliteConnection db, string sql)
     while (await reader.ReadAsync())
     {
         var row = new string[reader.FieldCount];
-        for (var i = 0; i < row.Length; i++) row[i] = Convert.ToString(reader.GetValue(i)) ?? "";
+        for (var i = 0; i < row.Length; i++) row[i] = Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture) ?? "";
         result.Add(row);
     }
     return result;
 }
-record Report(string Path, long Bytes, DateTime ModifiedUtc, string SQLiteVersion, string Integrity, int ForeignKeyViolations,
-    long? ItemCount, long? SaleCount, long? IdempotencyCount, string[] Migrations, string[] MissingTables);
+record Report(string Path, long Bytes, string SQLiteVersion, string Integrity, int ForeignKeyViolations,
+    string[] MissingTables, string[] Migrations, string SchemaHash, SortedDictionary<string, string> TableHashes);
