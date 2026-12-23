@@ -120,9 +120,9 @@ public sealed class DatabaseToolsTests
         var result = await Run("backup", source, backup);
         Assert.Equal(0, result.Code);
         Assert.Equal(before, Snapshot(source));
-        Assert.Equal(0, (await Run("backup", source, backup)).Code is 0 ? 1 : 0);
+        Assert.NotEqual(0, (await Run("backup", source, backup)).Code);
         Assert.NotEqual(0, (await Run("backup", source, source)).Code);
-        Assert.Equal(0, (await Run("backup", source, Path.Combine(AppContext.BaseDirectory, Guid.NewGuid() + ".db"))).Code is 0 ? 1 : 0);
+        Assert.NotEqual(0, (await Run("backup", source, Path.Combine(AppContext.BaseDirectory, Guid.NewGuid() + ".db"))).Code);
 
         using var json = JsonDocument.Parse(result.Output);
         var reportedHash = json.RootElement.GetProperty("sha256").GetString();
