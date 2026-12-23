@@ -3,8 +3,6 @@ using curitibano.microservico.junina.Infra;
 using curitibano.microservico.junina.Infra.Repository;
 
 using Microsoft.EntityFrameworkCore;
-using AutoMapper;
-using curitibano.microservicos.junina.DTOs.Mapeamento;
 namespace curitibano.microservico.junina
 {
     public class Program
@@ -13,9 +11,6 @@ namespace curitibano.microservico.junina
         {
             var builder = WebApplication.CreateBuilder(args);
 
-            var mapperConfig = new MapperConfiguration(mc => { mc.AddProfile(new MappingProfile()); });
-            IMapper mapper = mapperConfig.CreateMapper();
-            builder.Services.AddSingleton(mapper);
             builder.Services.AddSignalR();
             // Add services to the container.
 
