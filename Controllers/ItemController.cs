@@ -49,8 +49,8 @@ public class ItemController : ControllerBase
     [HttpDelete("id/{id}")]
     public async Task<ActionResult> DeleteItemPorId(int id)
     {
-        await _itemRepository.Remover(id);
-        return Ok("Item removido com sucesso");
+        var desativado = await _itemRepository.Desativar(id);
+        return desativado ? Ok("Item desativado com sucesso") : NotFound(new { error = $"Item {id} não foi encontrado." });
     }
 
     [HttpPatch("id/{id}")]
