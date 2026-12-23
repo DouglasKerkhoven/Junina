@@ -69,6 +69,17 @@ public sealed class ActiveItemsMigrationTests
             }
             Assert.NotNull(await context.Itens.FindAsync(7));
             Assert.NotNull(await context.Venda.FindAsync(21));
+
+            await context.Database.MigrateAsync("20261223170000_AddIdempotencyRecords");
+            var columnsAfterDown = await ReadPragmaAsync(context, "PRAGMA table_info('Itens');", 6);
+            Assert.DoesNotContain(columnsAfterDown, row => row[1] == "Ativo");
+            var fkAfterDown = await ReadPragmaAsync(context, "PRAGMA foreign_key_list('Venda');", 7);
+            Assert.Contains(fkAfterDown, row => row[2] == "Itens" && row[3] == "ItemId" && row[4] == "Id" && row[6] == "CASCADE");
+            Assert.Equal(3, await context.Itens.CountAsync());
+            Assert.Equal(2, await context.Venda.CountAsync());
+            Assert.Equal(8.5m, (await context.Itens.SingleAsync(x => x.Id == 7)).Valor);
+            Assert.Equal(17m, (await context.Venda.SingleAsync(x => x.Id == 21)).ValorTotal);
+            Assert.Empty(await ReadPragmaAsync(context, "PRAGMA foreign_key_check;", 4));
         }
         finally
         {
