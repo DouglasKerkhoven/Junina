@@ -1,4 +1,5 @@
 
+using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Infra;
 using curitibano.microservico.junina.Infra.Repository;
 
