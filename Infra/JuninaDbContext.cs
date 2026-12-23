@@ -1,7 +1,7 @@
 using curitibano.microservico.junina.Domain.Entity;
 using Microsoft.EntityFrameworkCore;
 
-namespace curitibano.microservico.junina;
+namespace curitibano.microservico.junina.Infra;
 
 public class JuninaDbContext : DbContext
 {
