@@ -261,7 +261,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
             }
 
             var outcomes = await Task.WhenAll(Task.Run(TrySell), Task.Run(TrySell));
-            Assert.Single(outcomes.Where(x => x));
+            Assert.Single(outcomes, x => x);
             await using var verify = new JuninaDbContext(options);
             Assert.Equal(2, (await verify.Itens.SingleAsync(x => x.Id == itemId)).Quantidade);
             Assert.Single(await verify.Venda.ToListAsync());
