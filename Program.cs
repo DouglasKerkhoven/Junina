@@ -23,6 +23,7 @@ namespace curitibano.microservico.junina
 
             builder.Services.AddScoped<ItemRepository>();
             builder.Services.AddScoped<VendaRepository>();
+            builder.Services.AddScoped<RegistrarVendaService>();
 
 
             builder.Services.AddControllers();
