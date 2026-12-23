@@ -2,64 +2,86 @@
 
 ## Ferramenta
 
-O projeto independente `Junina.DatabaseTools` não é registrado no startup da API e não expõe endpoints. Todos os comandos exigem caminho(s) absoluto(s) explícito(s); não há autodetecção do banco. Inspect/verify abrem em modo SQLite somente leitura. Backup usa `SqliteConnection.BackupDatabase`, compatível com WAL, recusa sobrescrita e recusa destino sob diretório de repositório.
+`Junina.DatabaseTools` é um projeto CLI independente. Não é registrado no startup da API, não inicia a API e não expõe endpoints. Nenhum comando aplica migrations. Todos exigem caminho absoluto explícito; não há autodetecção de banco.
 
-## Comandos
+`inspect` e `verify` abrem a origem em modo SQLite somente leitura. Ambos executam `PRAGMA integrity_check` e `PRAGMA foreign_key_check`, relatam tabelas esperadas ausentes, esquema e hashes de conteúdo lógico sem imprimir linhas de negócio. Um resultado não íntegro ou com FK inválida retorna código diferente de zero.
 
-Executar a partir da raiz do repositório:
+## Pré-requisitos e comandos
+
+.NET SDK 10 e acesso de leitura ao arquivo de origem. Para backup, o operador também precisa de permissão de escrita no diretório de destino. Os caminhos abaixo são exemplos e devem ser substituídos por caminhos absolutos confirmados no ambiente:
 
 ```sh
-dotnet run --project Junina.DatabaseTools -- inspect /absolute/path/to/database.db
-dotnet run --project Junina.DatabaseTools -- verify /absolute/path/to/backup.db
-dotnet run --project Junina.DatabaseTools -- backup /absolute/path/to/source.db /absolute/path/to/backup.db
-dotnet run --project Junina.DatabaseTools -- restore-test /absolute/path/to/backup.db
+dotnet run --project Junina.DatabaseTools -- inspect "/srv/junina/itens.db"
+dotnet run --project Junina.DatabaseTools -- verify "/srv/backup/junina/itens-backup.db"
+dotnet run --project Junina.DatabaseTools -- backup "/srv/junina/itens.db" "/srv/backup/junina/itens-2026-12-23.db"
+dotnet run --project Junina.DatabaseTools -- restore-test "/srv/backup/junina/itens-2026-12-23.db"
 ```
 
-A saída é JSON com caminho, tamanho, modificação UTC, versão SQLite, integrity_check, foreign_key_check, tabelas ausentes, contagens e migrations. Backup informa SHA-256 e falha se integridade ou referências falharem. restore-test cria uma cópia temporária isolada, compara integridade, migrations e contagens e remove somente a pasta temporária criada pela execução.
+O CI compila a solução e o projeto DatabaseTools explicitamente em Release, executa a suíte com saída TRX, lista migrations EF, gera o script e verifica marcadores esperados.
 
-## Identificação do banco operacional
+## Resultados e códigos de saída
 
-O operador autorizado deve identificar o arquivo ativo usando evidências do ambiente implantado: configuração efetiva, diretório de trabalho do processo/container e mounts/volumes em execução. A string relativa `Data Source=itens.db` não identifica por si só o arquivo operacional. Não usar automaticamente cópias do repositório, publicação ou container.
+- `0`: inspect/verify aprovados, backup concluído e verificado, ou restore-test equivalente.
+- `1`: caminho inválido/inexistente, acesso negado, SQLite corrompido, integrity/FK inválida, tabelas ausentes, destino existente, origem igual ao destino ou divergência no backup/restauração.
+- `2`: uso inválido por argumentos insuficientes.
 
-## Procedimento
+Os erros são curtos e não incluem stack trace. Os relatórios podem conter caminhos, versão SQLite, metadados, nomes de tabelas, migrations, hashes e contagens; não incluem valores de linhas. Trate o caminho do ambiente e o SHA-256 como dados operacionais e armazene-os de acordo com a política local.
 
-1. Obter autorização e janela sem escritores.
-2. Resolver o caminho absoluto do banco ativo via evidência do ambiente; registrar essa evidência.
-3. Inspecionar o caminho explicitamente e guardar relatório.
-4. Criar backup em diretório seguro externo ao repositório, com nome novo.
-5. Guardar SHA-256, tamanho, timestamp e relatórios.
-6. Executar verify e restore-test no backup.
-7. Comparar contagens e migrations; revisar PRAGMAs e registrar aprovação.
-8. Antes de qualquer migration futura, exigir backup restaurável e janela autorizada.
-
-Checklist pré-migration: banco ativo identificado; janela sem escritores; backup consistente; hash registrado; integrity_check aprovado; foreign_key_check vazio; restore isolado aprovado; contagens e migrations registradas; plano de rollback revisado.
-
-## Segurança e limites
-
-Esta fase não acessou nenhum arquivo SQLite do repositório ou banco operacional, não executa migrations, não modifica configuração da API e não altera o csproj da API. A ferramenta relata falhas sem tentar reparar bancos. O relatório não lista linhas de negócio, apenas metadados e contagens. WAL é capturado pela API de backup SQLite, não por cópia do arquivo principal.
-
-
-## Códigos de saída e exemplos
-
-Todos os comandos retornam `0` quando concluem a ação/verificação, e `1` quando há erro de argumento, acesso, integridade, FK ou validação. Uso inválido sem argumentos retorna `2`. `verify` também retorna `1` se faltar tabela esperada, houver integrity_check diferente de `ok` ou qualquer linha em foreign_key_check.
-
-Exemplo de saída (valores ilustrativos, não evidência operacional):
+Exemplo ilustrativo de verify válido:
 
 ```json
 {
   "Integrity": "ok",
   "ForeignKeyViolations": 0,
-  "ItemCount": 12,
-  "SaleCount": 34,
-  "IdempotencyCount": 34,
-  "MissingTables": []
+  "MissingTables": [],
+  "SchemaHash": "…",
+  "TableHashes": { "Itens": "…", "Venda": "…" }
 }
 ```
 
-O comando `backup` registra SHA-256 do arquivo final. A criação usa uma reserva exclusiva de destino com `FileMode.CreateNew`; um caminho existente provoca falha, inclusive em corrida concorrente. O backup em si usa `SqliteConnection.BackupDatabase`, que inclui páginas confirmadas mantidas em WAL.
+O hash de backup é SHA-256 do arquivo final. Para conferência independente, compare-o com `sha256sum /absolute/path/to/backup.db` (Linux) ou `Get-FileHash -Algorithm SHA256 -LiteralPath 'C:\\absolute\\path\\backup.db'` (PowerShell).
 
-## Cobertura de testes
+## Estratégias de segurança e integridade
 
-Os testes usam somente bancos temporários sintéticos e executam o CLI como processo real. Cobrem inspect/verify, backup/restore-test, hash inalterado da origem, tabela ausente, destino preexistente e origem igual ao destino. O pipeline também compila a ferramenta como projeto da solução, executa todos os testes em Release e mantém validação de migrations.
+- Backup usa `SqliteConnection.BackupDatabase`, que lê uma visão consistente do SQLite e inclui transações confirmadas ainda presentes no WAL.
+- O destino é reservado atomicamente por `FileMode.CreateNew`; nunca há sobrescrita concorrente. Em falha, a ferramenta remove apenas o destino que ela própria reservou. Caminhos sob repositório são recusados.
+- Antes de concluir, a ferramenta verifica integridade e FKs da origem e do backup.
+- `restore-test` cria diretório exclusivo em `Path.GetTempPath()`, executa o backup SQLite, compara hash do esquema, histórico de migrations, conjunto de tabelas e hash determinístico dos valores de todas as tabelas. Cada célula é codificada com tipo e comprimento; linhas são ordenadas por hash, então a ordem física não influencia o resultado. BLOB, NULL, texto e números são distinguidos. Só a pasta temporária criada pela execução é removida.
+- A equivalência lógica não compara o arquivo SQLite byte a byte: ordenação/páginas/WAL podem diferir mesmo quando schema e registros são iguais. Arquivos `-shm` são estruturas de coordenação voláteis; testes WAL confirmam conteúdo lógico e preservação do arquivo principal/WAL, não exigem bytes de SHM constantes.
 
-Limitações: os testes não identificam o banco ativo do ambiente, não comprovam backup operacional e não cobrem uma falha física de disco durante a escrita do backup. O operador autorizado ainda precisa identificar o arquivo ativo com evidência ambiental, executar os comandos em caminho explícito e guardar os relatórios e hash.
+## Procedimento operacional de backup e validação
+
+1. Identificar banco ativo com evidência do ambiente implantado: configuração efetiva, diretório do processo/container e mounts/volumes em execução. `Data Source=itens.db` sozinho não identifica o arquivo ativo.
+2. Identificar responsável pelo banco e obter janela aprovada sem escritores.
+3. Confirmar e registrar caminho absoluto e evidência ambiental.
+4. Executar `inspect` e `verify` no arquivo identificado.
+5. Criar backup em diretório seguro externo ao repositório, com nome novo.
+6. Registrar saída, tamanho, timestamp e SHA-256; conferir o SHA com ferramenta independente.
+7. Executar `verify` e `restore-test` sobre o backup.
+8. Conferir tabelas, esquema, migrations, contagens e integridade.
+9. Registrar plano de rollback e obter aprovação formal antes de qualquer migration futura.
+
+### Checklist pré-migration
+
+- [ ] Banco ativo identificado.
+- [ ] Caminho absoluto confirmado.
+- [ ] Responsável pelo banco identificado.
+- [ ] Janela de manutenção aprovada.
+- [ ] Backup realizado.
+- [ ] SHA-256 registrado.
+- [ ] `integrity_check` aprovado.
+- [ ] `foreign_key_check` aprovado.
+- [ ] Restore-test aprovado.
+- [ ] Estrutura e contagens conferidas.
+- [ ] Plano de rollback documentado.
+- [ ] Aprovação formal para executar migration.
+
+A ferramenta não identifica o banco ativo, não autoriza migrations e não comprova por si só a existência de backup operacional. O operador autorizado ainda precisa localizar o arquivo ativo e executar o procedimento com evidências. Esta rodada usa somente bancos sintéticos temporários e não acessa banco operacional.
+
+## Cobertura automatizada
+
+Os testes executam o CLI como processo real contra bancos em diretórios temporários exclusivos. Cobrem: origem inexistente nos quatro comandos; arquivo inválido/corrompido; integridade referencial inválida; tabelas ausentes; inspect/verify sem alteração observável; backup e hash; recusa de destino existente, origem igual e destino no repositório; concorrência na reserva; WAL com transação confirmada; equivalência lógica do restore-test; preservação do banco de origem e limpeza confinada à pasta do teste. A suíte também valida saída/códigos e continua incluindo os testes existentes.
+
+## Limitações e pendências
+
+Não há injeção portátil de falha física de disco no teste multiplataforma; testes não substituem ensaio de restauração operacional. O warning `CS8602` em `Application/AtualizarItem.cs` ocorre porque `ObterPorId` pode retornar nulo embora o fluxo o trate como não nulo. Alterar esse fluxo exige definir o comportamento comercial para item inexistente, por isso permanece documentado e visível. Nenhum warning é suprimido por esta fase.
