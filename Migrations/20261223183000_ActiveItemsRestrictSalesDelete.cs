@@ -19,32 +19,42 @@ public partial class ActiveItemsRestrictSalesDelete : Migration
             nullable: false,
             defaultValue: true);
 
-        migrationBuilder.DropForeignKey(
-            name: "FK_Venda_Itens_ItemId",
-            table: "Venda");
-
-        migrationBuilder.AddForeignKey(
-            name: "FK_Venda_Itens_ItemId",
-            table: "Venda",
-            column: "ItemId",
-            principalTable: "Itens",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Restrict);
+        migrationBuilder.Sql("""
+            CREATE TABLE "Venda_new" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Venda" PRIMARY KEY AUTOINCREMENT,
+                "ItemId" INTEGER NOT NULL,
+                "DataVenda" TEXT NOT NULL,
+                "Quantidade" INTEGER NOT NULL,
+                "ValorTotal" TEXT NOT NULL,
+                "FormaId" INTEGER NOT NULL,
+                CONSTRAINT "FK_Venda_Itens_ItemId" FOREIGN KEY ("ItemId") REFERENCES "Itens" ("Id") ON DELETE NO ACTION
+            );
+            INSERT INTO "Venda_new" ("Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId")
+                SELECT "Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId" FROM "Venda";
+            DROP TABLE "Venda";
+            ALTER TABLE "Venda_new" RENAME TO "Venda";
+            CREATE INDEX "IX_Venda_ItemId" ON "Venda" ("ItemId");
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropForeignKey(
-            name: "FK_Venda_Itens_ItemId",
-            table: "Venda");
-
-        migrationBuilder.AddForeignKey(
-            name: "FK_Venda_Itens_ItemId",
-            table: "Venda",
-            column: "ItemId",
-            principalTable: "Itens",
-            principalColumn: "Id",
-            onDelete: ReferentialAction.Cascade);
+        migrationBuilder.Sql("""
+            CREATE TABLE "Venda_new" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Venda" PRIMARY KEY AUTOINCREMENT,
+                "ItemId" INTEGER NOT NULL,
+                "DataVenda" TEXT NOT NULL,
+                "Quantidade" INTEGER NOT NULL,
+                "ValorTotal" TEXT NOT NULL,
+                "FormaId" INTEGER NOT NULL,
+                CONSTRAINT "FK_Venda_Itens_ItemId" FOREIGN KEY ("ItemId") REFERENCES "Itens" ("Id") ON DELETE CASCADE
+            );
+            INSERT INTO "Venda_new" ("Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId")
+                SELECT "Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId" FROM "Venda";
+            DROP TABLE "Venda";
+            ALTER TABLE "Venda_new" RENAME TO "Venda";
+            CREATE INDEX "IX_Venda_ItemId" ON "Venda" ("ItemId");
+            """);
 
         migrationBuilder.DropColumn(
             name: "Ativo",
