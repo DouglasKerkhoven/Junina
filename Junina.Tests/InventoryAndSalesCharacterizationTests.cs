@@ -192,7 +192,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         await _context.Database.ExecuteSqlRawAsync($"""
             CREATE TRIGGER FailSecondInventoryUpdate
             BEFORE UPDATE OF Quantidade ON Itens
-            WHEN OLD.Id = {second.Id}
+            WHEN OLD.Descricao = 'Pamonha'
             BEGIN
                 SELECT RAISE(ABORT, 'forced test failure');
             END;
