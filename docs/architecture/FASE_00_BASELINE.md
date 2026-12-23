@@ -82,13 +82,13 @@ Criado Junina.Tests/InventoryAndSalesCharacterizationTests.cs com seis casos em 
 
 Comando previsto: dotnet test curitibano.microservico.junina.sln --configuration Release.
 
-**Resultado real:** restore, build e testes não foram executados. A tentativa de clone local falhou com “Could not resolve host: github.com”; sem fontes locais, não foi possível executar dotnet restore/build/test. Nenhum teste está marcado como aprovado. Também não foi possível determinar se havia erros de build preexistentes, nem verificar compatibilidade binária de todas as dependências em execução. As versões Microsoft e Swashbuckle escolhidas têm metadata NuGet compatível com .NET 10; isso não substitui compilação. Os testes adicionados precisam de restore/build e execução em runner com NuGet acessível.
+**Resultado inicial local:** restore, build e testes não foram executados naquela tentativa porque o clone local falhou com “Could not resolve host: github.com”. A validação posterior pelo GitHub Actions está registrada na seção 8: backend com build e 6/6 testes aprovados; frontend com build aprovado. Essa evidência vale para os commits da execução CI citados e não representa execução local.
 
 ## 6. Limitações e riscos pendentes
 
 - API continua sem autenticação/autorização e deve permanecer fora de rede pública até contenção externa.
-- AutoMapper 14 tem advisories altos; falta decisão de licença/remoção/atualização e validação.
-- Restore/build/test não executados por DNS/rede indisponível para clone.
+- AutoMapper foi removido na Fase 0.2 após confirmar ausência de consumidores (seção 9.1); CI precisa validar os commits novos.
+- Restore/build/test da Fase 0.1 passaram no CI; validação posterior à remoção de AutoMapper depende da nova execução.
 - Backup não criado nem verificado porque o arquivo SQLite não estava disponível localmente.
 - Dependências e APIs ainda não foram verificadas por compilação real; MediatR/AutoMapper não foram alterados.
 - Compose ainda contém caminhos cruzados incompatíveis com os repositórios independentes.
@@ -155,3 +155,17 @@ As execuções observadas validam restore/build/test nos commits listados, mas n
 ## Referências anteriores
 
 A preparação desta fase considerou AUDITORIA_BACKEND.md, AUDITORIA_FRONTEND.md, MAPA_FUNCIONALIDADES.md, RISCOS_TECNICOS.md, ROADMAP_IMPLEMENTACAO.md e ARQUITETURA_PROPOSTA.md.
+
+
+## 9. Fase 0.2 — segurança e integridade operacional
+
+Esta seção registra auditorias e alterações feitas na branch `feature/fase-00-baseline`. Nenhuma regra comercial, migration, configuração de produção ou dado SQLite foi alterado. A Fase 0.2 permanece pendente de evidência operacional de contenção e backup.
+
+### 9.1 Dependências
+
+**AutoMapper 14.0.0:** buscas no código encontraram apenas o `MappingProfile` vazio, o `using`, a criação de `MapperConfiguration` e o registro de `IMapper` em `Program.cs`. Não foram encontrados consumidores `IMapper`, chamadas de mapeamento, perfis com regras ou referências em controllers/serviços/testes. O pacote foi removido do csproj, o registro foi removido e o perfil vazio foi excluído. Não foi introduzida dependência substituta. A versão 14.0.0 está abaixo da versão corrigida 15.1.4 para advisories de alta severidade por recursão não limitada (stack exhaustion/DoS): [GHSA-gpwp-5797-mjff](https://github.com/advisories/GHSA-gpwp-5797-mjff) e [GHSA-6vhm-j9h7-f9gh](https://github.com/advisories/GHSA-6vhm-j9h7-f9gh). As versões posteriores têm termos de licença comercial que exigem avaliação para o produto SaaS; a remoção foi preferida por não existir uso real. [Contrato de licença Lucky Penny](https://luckypennysoftware.com/license).
+
+**MediatR 12.5.0:** uso efetivo confirmado em tipos `IRequest` e `IRequestHandler` nos comandos/handlers de item, injeção de `IMediator` no controller e registro por assembly em `Program.cs`. Mantido sem atualização para evitar migração de API/licença sem necessidade. O NuGet lista a licença Apache-2.0 e assets .NET 6/.NET Standard 2.0 compatíveis com consumo em .NET 10. A alteração de pacote não foi feita nesta fase. [MediatR 12.5.0 no NuGet](https://www.nuget.org/packages/MediatR/12.5.0). Consultar novamente advisories no ciclo de release; esta seção não substitui monitoramento automatizado.
+
+**Demais referências NuGet do backend:** Microsoft.AspNetCore.OpenApi, EntityFrameworkCore, EntityFrameworkCore.Sqlite e Tools 10.0.16; Swashbuckle.AspNetCore 10.3.1; Junina.Tests usa Microsoft.NET.Test.Sdk 18.13.0, EFCore.Sqlite 10.0.16, xunit 2.9.3 e xunit.runner.visualstudio 4.0.2. O frontend não declara PackageReference explícita. Nenhuma outra dependência foi atualizada nesta fase. Restore/build posteriores devem confirmar resolução efetiva e avisos NuGet atuais.
+
