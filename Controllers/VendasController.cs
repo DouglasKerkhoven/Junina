@@ -19,12 +19,26 @@ public class VendasController : ControllerBase
     }
 
     [HttpPost("")]
-    public async Task<ActionResult> PostRegistrarVenda(RegistrarVendaCommand command, CancellationToken cancellationToken)
+    public async Task<ActionResult> PostRegistrarVenda(
+        [FromBody] RegistrarVendaCommand command,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        CancellationToken cancellationToken)
     {
+        if (!Guid.TryParse(idempotencyKey, out var parsedKey) || parsedKey == Guid.Empty)
+        {
+            return BadRequest(new { error = "O cabeçalho Idempotency-Key deve conter um UUID não vazio." });
+        }
+
+        command.IdempotencyKey = parsedKey;
         try
         {
-            var vendas = await _mediator.Send(command, cancellationToken);
-            return Ok(vendas);
+            var result = await _mediator.Send(command, cancellationToken);
+            return new ContentResult
+            {
+                Content = result.ResponseBody,
+                ContentType = "application/json; charset=utf-8",
+                StatusCode = result.ResponseStatusCode
+            };
         }
         catch (VendaException exception)
         {
