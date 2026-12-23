@@ -393,7 +393,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
 
             var outcomes = await Task.WhenAll(Task.Run(Send), Task.Run(Send));
             Assert.Equal(outcomes[0].ResponseBody, outcomes[1].ResponseBody);
-            Assert.Single(outcomes.Where(x => !x.Replayed));
+            Assert.Single(outcomes, x => !x.Replayed);
             await using var verify = new JuninaDbContext(options);
             Assert.Equal(2, (await verify.Itens.SingleAsync(x => x.Id == itemId)).Quantidade);
             Assert.Single(await verify.Venda.ToListAsync());
@@ -435,7 +435,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
             END;
             """);
 
-        await Assert.ThrowsAsync<SqliteException>(() =>
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
             service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key));
 
         Assert.Equal(5, (await _items.ObterPorId(item.Id))!.Quantidade);
