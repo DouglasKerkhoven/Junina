@@ -70,7 +70,7 @@ try
         default: throw new ArgumentException("Command must be inspect, verify, backup, or restore-test.");
     }
 }
-catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+catch (Exception ex)
 {
     Console.Error.WriteLine($"{ex.GetType().Name}: {ex.Message}");
     return 1;
@@ -89,7 +89,7 @@ static bool SamePath(string left, string right) =>
 static bool IsInsideRepository(string path)
 {
     for (var current = new DirectoryInfo(Path.GetDirectoryName(path)!); current is not null; current = current.Parent)
-        if (Directory.Exists(Path.Combine(current.FullName, ".git"))) return true;
+        if (Directory.Exists(Path.Combine(current.FullName, ".git")) || File.Exists(Path.Combine(current.FullName, ".git"))) return true;
     return false;
 }
 
@@ -100,7 +100,7 @@ static string ReadOnlyConnection(string path) => new SqliteConnectionStringBuild
 
 static async Task BackupAsync(string source, string destination)
 {
-    if (!File.Exists(source)) throw new FileNotFoundException("SQLite file not found.", source);
+    if (!File.Exists(source)) throw new IOException("SQLite file not found.");
     var reserved = false;
     try
     {
@@ -127,7 +127,7 @@ static async Task BackupAsync(string source, string destination)
 
 static async Task<Report> InspectAsync(string path)
 {
-    if (!File.Exists(path)) throw new FileNotFoundException("SQLite file not found.", path);
+    if (!File.Exists(path)) throw new IOException("SQLite file not found.");
     await using var db = new SqliteConnection(ReadOnlyConnection(path));
     await db.OpenAsync();
     var version = Convert.ToString(await Scalar(db, "SELECT sqlite_version();"), CultureInfo.InvariantCulture) ?? "unknown";
