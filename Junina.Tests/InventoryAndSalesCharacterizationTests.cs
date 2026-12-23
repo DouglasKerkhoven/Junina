@@ -529,7 +529,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         await _items.Desativar(inactive.Id);
 
         var error = await Assert.ThrowsAsync<VendaException>(() =>
-            new RegistrarVendaService(_context).RegistrarAsync(Command(1, (active.Id, 2), (inactive.Id, 1)));
+            new RegistrarVendaService(_context).RegistrarAsync(Command(1, (active.Id, 2), (inactive.Id, 1))));
 
         Assert.Equal(409, error.StatusCode);
         Assert.Equal(9, (await _items.ObterPorId(active.Id))!.Quantidade);
