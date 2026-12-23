@@ -184,3 +184,22 @@ A API não registra autenticação; `UseAuthorization` sozinho não protege endp
 
 CORS: a API não configura CORS no backend. O frontend contém policy para `https://localhost:7000` permitindo métodos e headers quaisquer. O frontend é Blazor Interactive Server e a chamada ao backend é server-to-server; essa policy não limita acesso direto à API. Se endpoints forem chamados por browser, definir origens reais mínimas depois de identificar consumidores. Não foi encontrada configuração de ingress/proxy em nenhum dos dois repositórios. Exposição real, rede e firewall permanecem desconhecidos. Nenhuma contenção foi aplicada e a API continua sem proteção efetiva no código.
 
+### 9.3 SQLite — identificação e validação de backup
+
+Localização esperada no código: `Data Source=itens.db` é caminho relativo ao diretório de trabalho do processo. O csproj copia `itens.db` para o output e o Dockerfile define o diretório de trabalho da aplicação como `/app`; no container, o destino esperado é `/app/itens.db`. A árvore do backend contém `itens.db`, `itens.db-wal` e `itens.db-shm` na raiz, mas isso não comprova que sejam a cópia ativa ou de produção. A origem de volume em Compose também não coincide com esse arquivo (ver seção 9.4). Não abrir, copiar, validar ou modificar esses arquivos para esta auditoria.
+
+Procedimento somente para operador autorizado, após comprovar o caminho ativo e obter janela sem escritores:
+
+1. Registrar ambiente, instância, processo/container, diretório de trabalho, configuração efetiva de Data Source, origem/destino do volume e horário. Identificar se WAL está ativo e localizar sidecars junto do banco.
+2. Coordenar janela sem escritores com responsáveis pela aplicação; confirmar que não há processos gravando. Não confiar apenas em tamanho/data do arquivo nem copiar o arquivo principal isoladamente enquanto WAL pode ter transações recentes.
+3. Usar SQLite CLI com API backup em destino protegido e exclusivo:
+   `sqlite3.exe "C:\caminho\confirmado\itens.db" ".backup 'D:\backups\itens-AAAA-MM-DD-HHMM.db'"`
+   O nome/diretório são exemplos, não caminhos existentes. Não executar até confirmar a origem correta. Para arquivo ativo em uso, preferir backup API do SQLite, que gera snapshot consistente.
+4. Verificar: `sqlite3.exe "D:\backups\itens-AAAA-MM-DD-HHMM.db" "PRAGMA integrity_check;"`; registrar saída literal `ok`.
+5. Calcular e registrar SHA-256, tamanho, data UTC, operador, origem e ferramenta:
+   `Get-FileHash -LiteralPath "D:\backups\itens-AAAA-MM-DD-HHMM.db" -Algorithm SHA256`.
+6. Restaurar uma cópia do backup para diretório isolado, nunca sobre a origem; executar `PRAGMA integrity_check;` na cópia restaurada e registrar evidências de abertura/consulta e resultado.
+7. Guardar backup e evidências sob controle de acesso e retenção; não versionar nem anexar arquivo de dados ao Git.
+
+**Estado nesta fase:** backup não criado, `integrity_check`, SHA-256 e teste de restauração não executados. O arquivo ativo não foi comprovado nem estava acessível por esta conexão GitHub. A pendência só fecha com evidências do operador e validação da restauração em ambiente isolado.
+
