@@ -17,7 +17,7 @@ Branch: `feature/fase-00-baseline`. Commit base consultado antes da alteração:
 
 Os seis testes de caracterização foram mantidos. Foram adicionados casos que verificam persistência em SQLite, venda individual e cesta, pagamento inválido/omitido, quantidade inválida, falta de estoque, item ausente, duplicidades, atomicidade/rollback, ausência de gravação parcial, valor calculado no backend, FormaId persistido e concorrência com dois contextos SQLite em banco temporário. Nenhum teste usa `itens.db`.
 
-Resultado real do CI ainda será preenchido após a execução do workflow do commit final. A execução anterior à Fase 1.1 tinha 6/6 testes aprovados; isso não é resultado dos novos testes.
+Resultado real: GitHub Actions run [51361748862](https://github.com/DouglasKerkhoven/Junina/actions/runs/51361748862), commit `1bb9a7bdd88f5d978b0bbc1985018062ffa91097`, concluiu restore e build Release com sucesso e executou **20 testes: 20 aprovados, 0 falhos e 0 ignorados**. O build registra um warning CS8602 preexistente em `Application/AtualizarItem.cs:27`; os warnings dos novos testes foram corrigidos. Uma execução intermediária falhou por falta do using de Application em `Program.cs`; o erro foi corrigido e a execução final acima passou. A execução anterior à Fase 1.1 tinha 6/6 testes aprovados; isso não foi contabilizado como resultado dos novos testes.
 
 ## Compatibilidade de telas
 
