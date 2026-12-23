@@ -1,9 +1,8 @@
-using curitibano.microservico.junina.Domain.Entity;
 using MediatR;
 
 namespace curitibano.microservico.junina.Application;
 
-public sealed class RegistrarVendaCommandHandler : IRequestHandler<RegistrarVendaCommand, IReadOnlyList<Venda>>
+public sealed class RegistrarVendaCommandHandler : IRequestHandler<RegistrarVendaCommand, RegistrarVendaResult>
 {
     private readonly RegistrarVendaService _service;
 
@@ -12,6 +11,13 @@ public sealed class RegistrarVendaCommandHandler : IRequestHandler<RegistrarVend
         _service = service;
     }
 
-    public Task<IReadOnlyList<Venda>> Handle(RegistrarVendaCommand request, CancellationToken cancellationToken)
-        => _service.RegistrarAsync(request, cancellationToken);
+    public Task<RegistrarVendaResult> Handle(RegistrarVendaCommand request, CancellationToken cancellationToken)
+    {
+        if (request.IdempotencyKey is not Guid key)
+        {
+            throw new VendaException(StatusCodes.Status400BadRequest, "O cabeçalho Idempotency-Key é obrigatório.");
+        }
+
+        return _service.RegistrarIdempotenteAsync(request, key, cancellationToken);
+    }
 }
