@@ -106,6 +106,52 @@ Enquanto não houver merge, preservar main e reverter apenas commits na branch d
 - Não usar reset forçado nem apontar branch para main. Conferir diff/branch antes de qualquer reversão.
 - Para restaurar arquivo SQLite num ensaio futuro, usar cópia validada em diretório isolado e manter produção fechada para escrita; não sobrescrever produção durante rollback de código.
 
+## 8. Integração contínua
+
+Foram adicionados workflows independentes em .github/workflows/ci.yml nos dois repositórios. A árvore dos branches não continha workflows anteriores; nenhum workflow existente foi sobrescrito.
+
+### Eventos e configuração comum
+
+- Push para feature/fase-00-baseline.
+- Pull request com destino a main.
+- Runner Ubuntu 24.04.
+- SDK .NET 10 configurado por actions/setup-dotnet@v6 com 10.0.x.
+- actions/checkout@v7 com persist-credentials: false.
+- Cache de ~/.nuget/packages via actions/cache@v5, chave baseada nos arquivos csproj.
+- permissions contém somente contents: read.
+- concurrency cancela uma execução redundante do mesmo branch/PR.
+- Sem secrets, credenciais pessoais, publicação de pacotes/imagens, deploy ou migrations.
+
+### Backend — Junina
+
+A solução curitibano.microservico.junina.sln inclui a API e Junina.Tests. O workflow executa:
+
+1. dotnet restore curitibano.microservico.junina.sln
+2. dotnet build curitibano.microservico.junina.sln --configuration Release --no-restore
+3. dotnet test curitibano.microservico.junina.sln --configuration Release --no-build --logger "trx;LogFileName=Junina.Tests.trx" --results-directory TestResults
+
+Um passo Python lê os arquivos TRX e escreve contagens de total, aprovados, falhos e não executados em GITHUB_STEP_SUMMARY. A falha do comando dotnet test mantém a execução como falha; o resumo não altera o resultado.
+
+Execução observada:
+- Primeira execução, após adicionar o workflow: [51356104452](https://github.com/DouglasKerkhoven/Junina/actions/runs/51356104452) falhou no build. Os arquivos de Junina.Tests estavam sendo incluídos pelo glob padrão do projeto Web.
+- Corrigido em c55fd321d66300e78d386d5f2932b06e0d822eaf com Compile Remove de Junina.Tests/**/*.cs no projeto da API.
+- Nova execução: [51356402182](https://github.com/DouglasKerkhoven/Junina/actions/runs/51356402182) concluiu com sucesso. Restore e build Release passaram; foram executados 6 testes, com 6 aprovados, 0 falhos e 0 ignorados.
+
+### Frontend — Junina_Front
+
+Foi identificada a solução existente curitibano.blazor.junino.sln, com o projeto curitibano.blazor.junino.csproj. O workflow executa:
+
+1. dotnet restore curitibano.blazor.junino.sln
+2. dotnet build curitibano.blazor.junino.sln --configuration Release --no-restore
+
+A execução [51356123279](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/51356123279) concluiu com sucesso: restore e build Release passaram. A árvore do frontend não contém projeto de testes; nenhum teste fictício foi adicionado e, portanto, nenhum teste frontend foi executado.
+
+### Docker e limitações
+
+Os Dockerfiles continuam usando imagens mcr.microsoft.com/dotnet/aspnet:10.0 e sdk:10.0. A validação de containers não faz parte dos jobs .NET e não foi executada. Separadamente, é possível testar cada imagem com docker build -f Dockerfile . no diretório raiz do respetivo repositório: os Dockerfiles usam imagens públicas do MCR e não requerem secrets. Esse ensaio não foi feito nesta fase e não deve ser confundido com resultado de CI.
+
+As execuções observadas validam restore/build/test nos commits listados, mas não verificam segurança em produção, comportamento fiscal, acesso ao banco real ou estado de alterações locais. Este ambiente não possui clone Git local; git status de worktrees locais continua indisponível. Os testes backend usam SQLite em memória e não acessam itens.db, itens.db-wal ou itens.db-shm.
+
 ## Referências anteriores
 
 A preparação desta fase considerou AUDITORIA_BACKEND.md, AUDITORIA_FRONTEND.md, MAPA_FUNCIONALIDADES.md, RISCOS_TECNICOS.md, ROADMAP_IMPLEMENTACAO.md e ARQUITETURA_PROPOSTA.md.
