@@ -52,7 +52,7 @@ try
                     originalReport.ItemCount != restoredReport.ItemCount ||
                     originalReport.SaleCount != restoredReport.SaleCount ||
                     originalReport.IdempotencyCount != restoredReport.IdempotencyCount ||
-                    originalReport.Migrations != restoredReport.Migrations)
+                    !originalReport.Migrations.SequenceEqual(restoredReport.Migrations, StringComparer.Ordinal))
                     throw new InvalidDataException("Restored copy does not match source diagnostics.");
                 Console.WriteLine(JsonSerializer.Serialize(new { source, restored, passed = true, originalReport, restoredReport }, new JsonSerializerOptions { WriteIndented = true }));
                 return 0;
