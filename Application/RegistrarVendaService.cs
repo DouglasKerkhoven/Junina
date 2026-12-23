@@ -126,6 +126,10 @@ public sealed class RegistrarVendaService
             foreach (var linha in linhas)
             {
                 var item = itens[linha.ItemId];
+                if (!item.Ativo)
+                {
+                    throw new VendaException(StatusCodes.Status409Conflict, $"O item {item.Id} está desativado e não pode ser vendido.");
+                }
                 if (item.Valor < 0)
                 {
                     throw new VendaException(StatusCodes.Status400BadRequest,
@@ -142,7 +146,7 @@ public sealed class RegistrarVendaService
             foreach (var linha in linhas.OrderBy(x => x.ItemId))
             {
                 var afetadas = await _context.Itens
-                    .Where(x => x.Id == linha.ItemId && x.Quantidade >= linha.Quantidade)
+                    .Where(x => x.Id == linha.ItemId && x.Ativo && x.Quantidade >= linha.Quantidade)
                     .ExecuteUpdateAsync(
                         update => update.SetProperty(x => x.Quantidade, x => x.Quantidade - linha.Quantidade),
                         cancellationToken);
