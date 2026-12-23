@@ -107,5 +107,5 @@ jobs:
                       f"not executed {values.get('notExecuted', '?')}."
                   )
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("\\n".join(lines) + "\\n")
+              summary.write("\n".join(lines) + "\n")
           PY
