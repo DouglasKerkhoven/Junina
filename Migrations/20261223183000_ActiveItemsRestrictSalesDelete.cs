@@ -48,7 +48,7 @@ public partial class ActiveItemsRestrictSalesDelete : Migration
                 "Quantidade" INTEGER NOT NULL,
                 "ValorTotal" TEXT NOT NULL,
                 "FormaId" INTEGER NOT NULL,
-                CONSTRAINT "FK_Venda_Itens_ItemId" FOREIGN KEY ("ItemId") REFERENCES "Itens" ("Id") ON DELETE CASCADE
+                CONSTRAINT "FK_Venda_Itens_ItemId" FOREIGN KEY ("ItemId") REFERENCES "Itens" ("Id") ON DELETE NO ACTION
             );
             INSERT INTO "Venda_new" ("Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId")
                 SELECT "Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId" FROM "Venda";
@@ -68,6 +68,22 @@ public partial class ActiveItemsRestrictSalesDelete : Migration
                 SELECT "Id","Descricao","Valor","Quantidade" FROM "Itens";
             DROP TABLE "Itens";
             ALTER TABLE "Itens_new" RENAME TO "Itens";
+            """);
+        migrationBuilder.Sql("""
+            CREATE TABLE "Venda_new" (
+                "Id" INTEGER NOT NULL CONSTRAINT "PK_Venda" PRIMARY KEY AUTOINCREMENT,
+                "ItemId" INTEGER NOT NULL,
+                "DataVenda" TEXT NOT NULL,
+                "Quantidade" INTEGER NOT NULL,
+                "ValorTotal" TEXT NOT NULL,
+                "FormaId" INTEGER NOT NULL,
+                CONSTRAINT "FK_Venda_Itens_ItemId" FOREIGN KEY ("ItemId") REFERENCES "Itens" ("Id") ON DELETE CASCADE
+            );
+            INSERT INTO "Venda_new" ("Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId")
+                SELECT "Id","ItemId","DataVenda","Quantidade","ValorTotal","FormaId" FROM "Venda";
+            DROP TABLE "Venda";
+            ALTER TABLE "Venda_new" RENAME TO "Venda";
+            CREATE INDEX "IX_Venda_ItemId" ON "Venda" ("ItemId");
             """);
     }
 }
