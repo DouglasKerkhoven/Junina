@@ -16,6 +16,11 @@ public class JuninaDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Venda>()
+            .HasOne(v => v.Item)
+            .WithMany()
+            .HasForeignKey(v => v.ItemId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<IdempotencyRecord>(entity =>
         {
             entity.HasIndex(x => x.IdempotencyKey).IsUnique();
