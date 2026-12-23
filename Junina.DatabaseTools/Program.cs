@@ -16,11 +16,14 @@ try
     {
         case "inspect":
         case "verify":
+        {
             if (!File.Exists(source)) throw new FileNotFoundException("SQLite file not found.", source);
             var inspection = await InspectAsync(source);
             Console.WriteLine(JsonSerializer.Serialize(inspection, new JsonSerializerOptions { WriteIndented = true }));
             return command == "verify" && (inspection.Integrity != "ok" || inspection.ForeignKeyViolations != 0 || inspection.MissingTables.Length != 0) ? 1 : 0;
+        }
         case "backup":
+        {
             if (args.Length != 3) throw new ArgumentException("backup requires an explicit destination path.");
             var destination = Absolute(args[2]);
             if (source.Equals(destination, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Source and destination must differ.");
@@ -34,7 +37,9 @@ try
             if (report.Integrity != "ok" || report.ForeignKeyViolations != 0) throw new InvalidDataException("Backup validation failed.");
             Console.WriteLine(JsonSerializer.Serialize(new { source, destination, sha256 = hash, report }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
+        }
         case "restore-test":
+        {
             var temp = Path.Combine(Path.GetTempPath(), $"junina-restore-{Guid.NewGuid():N}");
             Directory.CreateDirectory(temp);
             var restored = Path.Combine(temp, "restored.db");
@@ -53,6 +58,7 @@ try
                 return 0;
             }
             finally { Directory.Delete(temp, recursive: true); }
+        }
         default: throw new ArgumentException("Command must be inspect, verify, backup, or restore-test.");
     }
 }
