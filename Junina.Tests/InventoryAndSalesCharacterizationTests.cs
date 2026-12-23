@@ -485,6 +485,25 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not-a-uuid")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public void IdempotencyKeyParser_RejeitaAusenteOuInvalida(string? value)
+    {
+        Assert.False(IdempotencyKeyParser.TryParse(value, out var key));
+        Assert.Equal(Guid.Empty, key);
+    }
+
+    [Fact]
+    public void IdempotencyKeyParser_AceitaUuidValido()
+    {
+        var expected = Guid.NewGuid();
+        Assert.True(IdempotencyKeyParser.TryParse(expected.ToString("D"), out var parsed));
+        Assert.Equal(expected, parsed);
+    }
+
     private static int[] ReadSaleIds(string json)
     {
         using var document = System.Text.Json.JsonDocument.Parse(json);
