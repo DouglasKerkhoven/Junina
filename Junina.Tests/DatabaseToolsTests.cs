@@ -17,12 +17,12 @@ public sealed class DatabaseToolsTests
             var backup = Path.Combine(root, "backup.db");
             await CreateDatabase(source);
             var originalHash = await Hash(source);
-            Assert.Equal(0, (await Run("inspect", source)).Code);
-            Assert.Equal(0, (await Run("verify", source)).Code);
-            Assert.Equal(0, (await Run("backup", source, backup)).Code);
+            var inspected = await Run("inspect", source); Assert.True(inspected.Code == 0, inspected.Output);
+            var verified = await Run("verify", source); Assert.True(verified.Code == 0, verified.Output);
+            var backedUp = await Run("backup", source, backup); Assert.True(backedUp.Code == 0, backedUp.Output);
             Assert.Equal(originalHash, await Hash(source));
-            Assert.Equal(0, (await Run("verify", backup)).Code);
-            Assert.Equal(0, (await Run("restore-test", backup)).Code);
+            var verifiedBackup = await Run("verify", backup); Assert.True(verifiedBackup.Code == 0, verifiedBackup.Output);
+            var restored = await Run("restore-test", backup); Assert.True(restored.Code == 0, restored.Output);
             Assert.Equal(originalHash, await Hash(source));
             Assert.NotEqual(0, (await Run("backup", source, backup)).Code);
             Assert.NotEqual(0, (await Run("backup", source, source)).Code);
