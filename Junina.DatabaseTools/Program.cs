@@ -17,8 +17,9 @@ try
         case "inspect":
         case "verify":
             if (!File.Exists(source)) throw new FileNotFoundException("SQLite file not found.", source);
-            Console.WriteLine(JsonSerializer.Serialize(await InspectAsync(source), new JsonSerializerOptions { WriteIndented = true }));
-            return 0;
+            var inspection = await InspectAsync(source);
+            Console.WriteLine(JsonSerializer.Serialize(inspection, new JsonSerializerOptions { WriteIndented = true }));
+            return command == "verify" && (inspection.Integrity != "ok" || inspection.ForeignKeyViolations != 0 || inspection.MissingTables.Length != 0) ? 1 : 0;
         case "backup":
             if (args.Length != 3) throw new ArgumentException("backup requires an explicit destination path.");
             var destination = Absolute(args[2]);
@@ -28,7 +29,8 @@ try
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             await BackupAsync(source, destination);
             var report = await InspectAsync(destination);
-            var hash = Convert.ToHexString(await SHA256.HashDataAsync(File.OpenRead(destination)));
+            await using var backupStream = File.OpenRead(destination);
+            var hash = Convert.ToHexString(await SHA256.HashDataAsync(backupStream));
             if (report.Integrity != "ok" || report.ForeignKeyViolations != 0) throw new InvalidDataException("Backup validation failed.");
             Console.WriteLine(JsonSerializer.Serialize(new { source, destination, sha256 = hash, report }, new JsonSerializerOptions { WriteIndented = true }));
             return 0;
