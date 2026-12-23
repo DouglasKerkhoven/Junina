@@ -75,10 +75,15 @@ public sealed class ActiveItemsMigrationTests
             Assert.DoesNotContain(columnsAfterDown, row => row[1] == "Ativo");
             var fkAfterDown = await ReadPragmaAsync(context, "PRAGMA foreign_key_list('Venda');", 7);
             Assert.Contains(fkAfterDown, row => row[2] == "Itens" && row[3] == "ItemId" && row[4] == "Id" && row[6] == "CASCADE");
-            Assert.Equal(3, await context.Itens.CountAsync());
-            Assert.Equal(2, await context.Venda.CountAsync());
-            Assert.Equal(8.5m, (await context.Itens.SingleAsync(x => x.Id == 7)).Valor);
-            Assert.Equal(17m, (await context.Venda.SingleAsync(x => x.Id == 21)).ValorTotal);
+            var itemRowsAfterDown = await ReadPragmaAsync(context, "SELECT Id,Descricao,Valor,Quantidade FROM \"Itens\" ORDER BY Id;", 4);
+            Assert.Equal(new[] { new[] { "7", "Milho", "8.5", "12" }, new[] { "8", "Pinhão", "5.25", "20" }, new[] { "9", "Quentão", "10", "8" } }, itemRowsAfterDown);
+            var saleRowsAfterDown = await ReadPragmaAsync(context, "SELECT Id,ItemId,DataVenda,Quantidade,ValorTotal,FormaId FROM \"Venda\" ORDER BY Id;", 6);
+            Assert.Equal(new[] { new[] { "21", "7", "2025-05-20 12:00:00", "2", "17", "1" }, new[] { "22", "8", "2025-05-21 13:30:00", "3", "15.75", "2" } }, saleRowsAfterDown);
+            Assert.Empty(await ReadPragmaAsync(context, "PRAGMA foreign_key_check;", 4));
+            await using var cascadeDelete = context.Database.GetDbConnection().CreateCommand();
+            cascadeDelete.CommandText = "DELETE FROM \"Itens\" WHERE \"Id\" = 7;";
+            Assert.Equal(1, await cascadeDelete.ExecuteNonQueryAsync());
+            Assert.Equal("0", Assert.Single(await ReadPragmaAsync(context, "SELECT COUNT(*) FROM \"Venda\" WHERE \"ItemId\" = 7;", 1))[0]);
             Assert.Empty(await ReadPragmaAsync(context, "PRAGMA foreign_key_check;", 4));
         }
         finally
