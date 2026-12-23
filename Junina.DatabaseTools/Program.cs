@@ -89,6 +89,8 @@ static string ReadOnlyConnection(string path) => new SqliteConnectionStringBuild
 static async Task BackupAsync(string source, string destination)
 {
     if (!File.Exists(source)) throw new FileNotFoundException("SQLite file not found.", source);
+    await using (var reservation = new FileStream(destination, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        await reservation.FlushAsync();
     await using var src = new SqliteConnection(ReadOnlyConnection(source));
     await using var dst = new SqliteConnection(new SqliteConnectionStringBuilder
     {
