@@ -2,7 +2,7 @@
 
 ## Estado
 
-Implementação em andamento na branch `feature/fase-00-baseline`. A API e o serviço de vendas receberam suporte a chave de idempotência; esta documentação não declara a fase concluída. Não houve deploy nem aplicação de migration em banco de produção.
+A implementação permanece na branch `feature/fase-00-baseline`. A API e o serviço de vendas suportam idempotência. Esta correção não altera código ou schema do backend. Não houve deploy nem aplicação de migration em banco de produção.
 
 ## Contrato da API
 
@@ -20,7 +20,11 @@ O cliente envia UUID estável por tentativa e deve persistir a chave e o snapsho
 
 ## Validação
 
-A migration foi exercitada em SQLite isolado por teste automatizado, sem tocar `itens.db`. O CI do backend no commit `ebef3cc71e52a6e01272b392bb731dbd517d949c` concluiu com sucesso: restore, build Release e testes passaram (run 42, GitHub Actions). O frontend ainda está em validação; o run 28 foi disparado e estava em andamento no momento desta atualização. Até a conclusão verde do frontend, a fase não está validada por completo.
+A migration foi exercitada em SQLite isolado por teste automatizado, sem tocar `itens.db`. Backend CI run 44 concluiu restore, build Release e todos os testes com sucesso: [workflow 44](https://github.com/DouglasKerkhoven/Junina/actions/runs/51385308295). Frontend CI run 33 também concluiu restore, build Release e 8 testes com sucesso: [workflow 33](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/51386117112). Na correção final do frontend, o botão da venda individual passou a permitir reenvio quando há tentativa recuperável; as novas execuções dos pipelines após essa correção devem ser acompanhadas separadamente.
+
+## Limitações de armazenamento
+
+A chave e o snapshot da requisição ficam no `sessionStorage`, limitado à sessão/aba e ao navegador. O estado não sincroniza dispositivos e pode ser removido ao limpar os dados do site ou encerrar a sessão. Não é uma fila offline durável.
 
 ## Operação e riscos
 
