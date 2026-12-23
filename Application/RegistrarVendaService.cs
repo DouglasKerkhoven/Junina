@@ -92,7 +92,6 @@ public sealed class RegistrarVendaService
 
                 if (idempotencyRecord is not null)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
                     return ReproduzirResposta(idempotencyRecord, requestHash!);
                 }
 
