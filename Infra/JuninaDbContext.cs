@@ -16,6 +16,11 @@ public class JuninaDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Item>()
+            .Property(item => item.Ativo)
+            .IsRequired()
+            .HasDefaultValue(true);
+
         modelBuilder.Entity<Venda>()
             .HasOne(v => v.Item)
             .WithMany()
