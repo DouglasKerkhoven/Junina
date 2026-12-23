@@ -80,6 +80,7 @@ public sealed class RegistrarVendaService
             await _context.Venda.AddRangeAsync(vendas, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
 
             return vendas;
         }
