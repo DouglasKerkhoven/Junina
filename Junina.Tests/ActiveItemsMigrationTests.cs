@@ -7,18 +7,21 @@ namespace curitibano.microservico.junina.Tests;
 
 public sealed class ActiveItemsMigrationTests
 {
+    private sealed record ItemRow(int Id, string Descricao, decimal Valor, int Quantidade, bool Ativo);
+    private sealed record VendaRow(int Id, int ItemId, string DataVenda, int Quantidade, decimal ValorTotal, int FormaId);
+
     [Fact]
-    public async Task UpgradeLegacySqlite_PreservesHistoryAndRestrictsDelete()
+    public async Task UpgradeLegacySqlite_PreservesAllDataAndEnforcesConstraints()
     {
         var path = Path.Combine(Path.GetTempPath(), $"junina-migration-{Guid.NewGuid():N}.db");
+        var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
         try
         {
-            var connectionString = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
-            await using (var connection = new SqliteConnection(connectionString))
+            await using (var db = new SqliteConnection(cs))
             {
-                await connection.OpenAsync();
-                await using var command = connection.CreateCommand();
-                command.CommandText = """
+                await db.OpenAsync();
+                await using var cmd = db.CreateCommand();
+                cmd.CommandText = """
                     CREATE TABLE "Itens" ("Id" INTEGER NOT NULL CONSTRAINT "PK_Itens" PRIMARY KEY AUTOINCREMENT, "Descricao" TEXT NOT NULL, "Valor" TEXT NOT NULL, "Quantidade" INTEGER NOT NULL);
                     CREATE TABLE "Venda" ("Id" INTEGER NOT NULL CONSTRAINT "PK_Venda" PRIMARY KEY AUTOINCREMENT, "ItemId" INTEGER NOT NULL, "DataVenda" TEXT NOT NULL, "Quantidade" INTEGER NOT NULL, "ValorTotal" TEXT NOT NULL, "FormaId" INTEGER NOT NULL, CONSTRAINT "FK_Venda_Itens_ItemId" FOREIGN KEY ("ItemId") REFERENCES "Itens" ("Id") ON DELETE CASCADE);
                     CREATE INDEX "IX_Venda_ItemId" ON "Venda" ("ItemId");
@@ -29,27 +32,42 @@ public sealed class ActiveItemsMigrationTests
                     INSERT INTO "Itens" VALUES (7,'Milho','8.5',12),(8,'Pinhão','5.25',20),(9,'Quentão','10',8);
                     INSERT INTO "Venda" VALUES (21,7,'2025-05-20 12:00:00',2,'17',1),(22,8,'2025-05-21 13:30:00',3,'15.75',2);
                     """;
-                await command.ExecuteNonQueryAsync();
+                await cmd.ExecuteNonQueryAsync();
             }
 
-            var options = new DbContextOptionsBuilder<JuninaDbContext>().UseSqlite(connectionString).Options;
-            await using (var context = new JuninaDbContext(options))
+            var beforeItems = new[] { new ItemRow(7,"Milho",8.5m,12,true), new ItemRow(8,"Pinhão",5.25m,20,true), new ItemRow(9,"Quentão",10m,8,true) };
+            var beforeSales = new[] { new VendaRow(21,7,"2025-05-20 12:00:00",2,17m,1), new VendaRow(22,8,"2025-05-21 13:30:00",3,15.75m,2) };
+            var options = new DbContextOptionsBuilder<JuninaDbContext>().UseSqlite(cs).Options;
+            await using var context = new JuninaDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var items = await context.Itens.OrderBy(x => x.Id).Select(x => new ItemRow(x.Id,x.Descricao,x.Valor,x.Quantidade,x.Ativo)).ToArrayAsync();
+            var sales = await context.Venda.OrderBy(x => x.Id).Select(x => new VendaRow(x.Id,x.ItemId,x.DataVenda.ToString("yyyy-MM-dd HH:mm:ss"),x.Quantidade,x.ValorTotal,x.FormaId)).ToArrayAsync();
+            Assert.Equal(beforeItems, items);
+            Assert.Equal(beforeSales, sales);
+
+            var fkRows = await ReadPragmaAsync(context, "PRAGMA foreign_key_list('Venda');", 7);
+            Assert.Contains(fkRows, row => row[2] == "Itens" && row[3] == "ItemId" && row[4] == "Id" && row[6] == "NO ACTION");
+
+            var foreignKeyProblems = await ReadPragmaAsync(context, "PRAGMA foreign_key_check;", 4);
+            Assert.Empty(foreignKeyProblems);
+
+            var indexes = await ReadPragmaAsync(context, "PRAGMA index_list('IdempotencyRecords');", 5);
+            Assert.Contains(indexes, row => row[1] == "IX_IdempotencyRecords_IdempotencyKey" && row[2] == "1");
+
+            await using (var duplicate = context.Database.GetDbConnection().CreateCommand())
             {
-                await context.Database.MigrateAsync();
-                Assert.Equal(3, await context.Itens.CountAsync());
-                Assert.Equal(2, await context.Venda.CountAsync());
-                Assert.All(await context.Itens.ToListAsync(), item => Assert.True(item.Ativo));
-                Assert.Equal(new[] { 7, 8, 9 }, await context.Itens.OrderBy(i => i.Id).Select(i => i.Id).ToArrayAsync());
-                Assert.Equal(new[] { 21, 22 }, await context.Venda.OrderBy(v => v.Id).Select(v => v.Id).ToArrayAsync());
-                Assert.Equal(2, await context.Venda.Include(v => v.Item).CountAsync(v => !v.Item.Ativo == false));
-
-                var fk = await ReadForeignKeyAsync(context);
-                Assert.Contains(fk, row => row.Contains("NO ACTION", StringComparison.OrdinalIgnoreCase));
-                Assert.Empty(await context.Database.SqlQueryRaw<int>("PRAGMA foreign_key_check;").ToListAsync());
-
-                var record = await context.Database.GetDbConnection().CreateCommand().ExecuteNonQueryAsync();
-                Assert.Equal(0, record);
+                duplicate.CommandText = """INSERT INTO "IdempotencyRecords" ("IdempotencyKey","RequestHash","ResponseBody","ResponseStatusCode","CreatedAtUtc") VALUES ('duplicate-key','a','{}',200,'2026-01-01'),('duplicate-key','b','{}',200,'2026-01-01');""";
+                await Assert.ThrowsAsync<SqliteException>(() => duplicate.ExecuteNonQueryAsync());
             }
+
+            await using (var delete = context.Database.GetDbConnection().CreateCommand())
+            {
+                delete.CommandText = """DELETE FROM "Itens" WHERE "Id" = 7;""";
+                await Assert.ThrowsAsync<SqliteException>(() => delete.ExecuteNonQueryAsync());
+            }
+            Assert.NotNull(await context.Itens.FindAsync(7));
+            Assert.NotNull(await context.Venda.FindAsync(21));
         }
         finally
         {
@@ -57,13 +75,18 @@ public sealed class ActiveItemsMigrationTests
         }
     }
 
-    private static async Task<List<string>> ReadForeignKeyAsync(JuninaDbContext context)
+    private static async Task<List<string[]>> ReadPragmaAsync(JuninaDbContext context, string sql, int fields)
     {
-        var result = new List<string>();
+        var rows = new List<string[]>();
         await using var command = context.Database.GetDbConnection().CreateCommand();
-        command.CommandText = "PRAGMA foreign_key_list('Venda');";
+        command.CommandText = sql;
         await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync()) result.Add(reader.GetString(6));
-        return result;
+        while (await reader.ReadAsync())
+        {
+            var row = new string[fields];
+            for (var i = 0; i < fields; i++) row[i] = Convert.ToString(reader.GetValue(i)) ?? string.Empty;
+            rows.Add(row);
+        }
+        return rows;
     }
 }
