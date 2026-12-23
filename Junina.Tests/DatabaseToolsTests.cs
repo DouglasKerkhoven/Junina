@@ -73,7 +73,7 @@ public sealed class DatabaseToolsTests
     {
         get
         {
-            var dll = Path.Combine(AppContext.BaseDirectory, "Junina.DatabaseTools.dll");
+            var dll = Path.Combine(AppContext.BaseDirectory, "DatabaseTools", "Junina.DatabaseTools.dll");
             if (!File.Exists(dll)) throw new FileNotFoundException("DatabaseTools CLI was not copied into test output.", dll);
             return dll;
         }
