@@ -143,7 +143,13 @@ public sealed class DatabaseToolsTests
         Assert.Contains("\"passed\": true", restored.Output);
         Assert.Contains("\"SchemaHash\"", restored.Output);
         Assert.Contains("\"TableHashes\"", restored.Output);
+        using var resultJson = JsonDocument.Parse(restored.Output);
+        var restoredPath = resultJson.RootElement.GetProperty("restored").GetString()!;
+        Assert.False(File.Exists(restoredPath));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(restoredPath)));
+        await File.WriteAllTextAsync(Path.Combine(sandbox.Path, "keep.txt"), "pre-existing sentinel");
         Assert.Equal(before, Snapshot(source));
+        Assert.Equal("pre-existing sentinel", await File.ReadAllTextAsync(Path.Combine(sandbox.Path, "keep.txt")));
         Assert.Equal(1, await CountItems(source));
     }
 
@@ -211,10 +217,20 @@ public sealed class DatabaseToolsTests
         return (process.ExitCode, await outputTask + await errorTask);
     }
 
-    private static (long Length, DateTime LastWriteUtc, string Hash) Snapshot(string path)
+    private static string Snapshot(string path)
     {
-        var info = new FileInfo(path);
-        return (info.Length, info.LastWriteTimeUtc, Hash(path).GetAwaiter().GetResult());
+        var snapshots = new List<string>();
+        foreach (var file in new[] { path, path + "-wal" })
+        {
+            if (!File.Exists(file))
+            {
+                snapshots.Add("missing");
+                continue;
+            }
+            var info = new FileInfo(file);
+            snapshots.Add($"{info.Length}:{info.LastWriteTimeUtc.Ticks}:{Hash(file).GetAwaiter().GetResult()}");
+        }
+        return string.Join("|", snapshots);
     }
 
     private static async Task<string> Hash(string path)
