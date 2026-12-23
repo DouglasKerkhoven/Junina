@@ -24,7 +24,7 @@ public class VendasController : ControllerBase
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(idempotencyKey, out var parsedKey) || parsedKey == Guid.Empty)
+        if (!IdempotencyKeyParser.TryParse(idempotencyKey, out var parsedKey))
         {
             return BadRequest(new { error = "O cabeçalho Idempotency-Key deve conter um UUID não vazio." });
         }
