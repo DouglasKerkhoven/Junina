@@ -169,3 +169,18 @@ Esta seção registra auditorias e alterações feitas na branch `feature/fase-0
 
 **Demais referências NuGet do backend:** Microsoft.AspNetCore.OpenApi, EntityFrameworkCore, EntityFrameworkCore.Sqlite e Tools 10.0.16; Swashbuckle.AspNetCore 10.3.1; Junina.Tests usa Microsoft.NET.Test.Sdk 18.13.0, EFCore.Sqlite 10.0.16, xunit 2.9.3 e xunit.runner.visualstudio 4.0.2. O frontend não declara PackageReference explícita. Nenhuma outra dependência foi atualizada nesta fase. Restore/build posteriores devem confirmar resolução efetiva e avisos NuGet atuais.
 
+### 9.2 Contenção da API — checklist operacional
+
+A API não registra autenticação; `UseAuthorization` sozinho não protege endpoints e nenhum controller observado usa `[Authorize]`. Operações expostas no código: leitura `GET /api/item`, `GET /api/item/id/{id}`, `GET /api/vendas`, `GET /api/vendas/inicio/{inicio}/fim/{fim}`; escrita `POST /api/item`, `PATCH /api/item/id/{id}`, `PATCH /api/item/baixa`, `DELETE /api/item/id/{id}`. Portanto, tratar como publicamente acessível para todo cliente com conectividade até comprovar o contrário.
+
+- [ ] Inventariar clientes/consumidores, origens, DNS, ingress, proxy/LB, firewall, security groups e portas do host no ambiente real; registrar evidências antes de qualquer mudança. Nenhum ambiente produtivo foi consultado nesta fase.
+- [ ] Confirmar que a API não está publicada diretamente à internet. Compose do repositório publica `5000:80`; Docker normalmente liga sem IP específico em todas as interfaces, mas firewall/topologia real não foi verificada.
+- [ ] Após mapear consumidores, restringir a porta da API a rede privada e origens explicitamente aprovadas; negar tráfego público não confiável. Não aplicar bloqueio antes de confirmar dependências.
+- [ ] Manter apenas proxy/gateway controlado como ingresso externo; permitir tráfego do gateway para a API pela rede interna. Restringir probes/health checks às origens necessárias.
+- [ ] Terminar TLS no edge confiável e proteger também o trecho interno conforme a política de infraestrutura.
+- [ ] Rever logs e alertas para chamadas de escrita, erros e acessos inesperados. Não registrar tokens, segredos ou payloads sensíveis.
+- [ ] Validar a contenção após a mudança com teste de alcançabilidade externo autorizado e teste de consumo interno; salvar horário, origem, destino e resultado.
+- [ ] Planejar autenticação e autorização definitivas antes de exposição pública. CORS não substitui autenticação.
+
+CORS: a API não configura CORS no backend. O frontend contém policy para `https://localhost:7000` permitindo métodos e headers quaisquer. O frontend é Blazor Interactive Server e a chamada ao backend é server-to-server; essa policy não limita acesso direto à API. Se endpoints forem chamados por browser, definir origens reais mínimas depois de identificar consumidores. Não foi encontrada configuração de ingress/proxy em nenhum dos dois repositórios. Exposição real, rede e firewall permanecem desconhecidos. Nenhuma contenção foi aplicada e a API continua sem proteção efetiva no código.
+
