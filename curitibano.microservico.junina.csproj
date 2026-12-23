@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <Compile Remove="Junina.Tests/**/*.cs" />
+    <Compile Remove="Junina.DatabaseTools/**/*.cs" />
   </ItemGroup>
 
 </Project>
