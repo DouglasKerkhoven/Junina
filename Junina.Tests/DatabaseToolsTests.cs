@@ -138,6 +138,8 @@ public sealed class DatabaseToolsTests
         var source = Path.Combine(sandbox.Path, "source.db");
         await CreateDatabase(source);
         var before = Snapshot(source);
+        var sentinel = Path.Combine(sandbox.Path, "keep.txt");
+        await File.WriteAllTextAsync(sentinel, "pre-existing sentinel");
         var restored = await Run("restore-test", source);
         Assert.Equal(0, restored.Code);
         Assert.Contains("\"passed\": true", restored.Output);
@@ -147,9 +149,8 @@ public sealed class DatabaseToolsTests
         var restoredPath = resultJson.RootElement.GetProperty("restored").GetString()!;
         Assert.False(File.Exists(restoredPath));
         Assert.False(Directory.Exists(Path.GetDirectoryName(restoredPath)));
-        await File.WriteAllTextAsync(Path.Combine(sandbox.Path, "keep.txt"), "pre-existing sentinel");
         Assert.Equal(before, Snapshot(source));
-        Assert.Equal("pre-existing sentinel", await File.ReadAllTextAsync(Path.Combine(sandbox.Path, "keep.txt")));
+        Assert.Equal("pre-existing sentinel", await File.ReadAllTextAsync(sentinel));
         Assert.Equal(1, await CountItems(source));
     }
 
