@@ -73,8 +73,9 @@ public sealed class DatabaseToolsTests
     {
         get
         {
-            var repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../"));
-            return Path.Combine(repo, "Junina.DatabaseTools", "bin", "Release", "net10.0", "Junina.DatabaseTools.dll");
+            var dll = Path.Combine(AppContext.BaseDirectory, "Junina.DatabaseTools.dll");
+            if (!File.Exists(dll)) throw new FileNotFoundException("DatabaseTools CLI was not copied into test output.", dll);
+            return dll;
         }
     }
 
