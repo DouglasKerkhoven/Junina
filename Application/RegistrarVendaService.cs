@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using curitibano.microservico.junina.Domain.Entity;
 using curitibano.microservico.junina.Infra;
 using Microsoft.Data.Sqlite;
@@ -7,6 +10,8 @@ namespace curitibano.microservico.junina.Application;
 
 public sealed class RegistrarVendaService
 {
+    private const int MaxTentativasRecuperacao = 4;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly JuninaDbContext _context;
 
     public RegistrarVendaService(JuninaDbContext context)
@@ -14,15 +19,98 @@ public sealed class RegistrarVendaService
         _context = context;
     }
 
+    // Preserva o fluxo do endpoint legado, que ainda não recebe chave idempotente.
     public async Task<IReadOnlyList<Venda>> RegistrarAsync(
         RegistrarVendaCommand request,
         CancellationToken cancellationToken = default)
     {
         ValidarEntrada(request);
+        var resultado = await RegistrarNaTransacaoAsync(request, null, null, cancellationToken);
+        return resultado.Vendas;
+    }
 
+    public async Task<RegistrarVendaResult> RegistrarIdempotenteAsync(
+        RegistrarVendaCommand request,
+        Guid idempotencyKey,
+        CancellationToken cancellationToken = default)
+    {
+        ValidarEntrada(request);
+        if (idempotencyKey == Guid.Empty)
+        {
+            throw new VendaException(StatusCodes.Status400BadRequest, "O cabeçalho Idempotency-Key deve conter um UUID não vazio.");
+        }
+
+        var requestHash = CalcularHash(request);
+        for (var tentativa = 0; tentativa < MaxTentativasRecuperacao; tentativa++)
+        {
+            try
+            {
+                return await RegistrarNaTransacaoAsync(request, idempotencyKey, requestHash, cancellationToken);
+            }
+            catch (SqliteException exception) when (IsBusyOrUniqueKey(exception))
+            {
+                _context.ChangeTracker.Clear();
+
+                var registro = await _context.IdempotencyRecords
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
+
+                if (registro is not null)
+                {
+                    return ReproduzirResposta(registro, requestHash);
+                }
+
+                if (tentativa + 1 == MaxTentativasRecuperacao)
+                {
+                    throw new VendaException(
+                        StatusCodes.Status503ServiceUnavailable,
+                        "A operação ainda está ocupada e seu resultado é incerto. Reenvie a mesma venda com a mesma Idempotency-Key.");
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(40 * (tentativa + 1)), cancellationToken);
+            }
+        }
+
+        throw new VendaException(StatusCodes.Status503ServiceUnavailable, "Não foi possível concluir a venda. Reenvie a mesma chave.");
+    }
+
+    private async Task<RegistrarVendaResult> RegistrarNaTransacaoAsync(
+        RegistrarVendaCommand request,
+        Guid? idempotencyKey,
+        string? requestHash,
+        CancellationToken cancellationToken)
+    {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
         {
+            IdempotencyRecord? idempotencyRecord = null;
+            if (idempotencyKey is Guid key)
+            {
+                idempotencyRecord = await _context.IdempotencyRecords
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
+
+                if (idempotencyRecord is not null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return ReproduzirResposta(idempotencyRecord, requestHash!);
+                }
+
+                idempotencyRecord = new IdempotencyRecord
+                {
+                    IdempotencyKey = key,
+                    RequestHash = requestHash!,
+                    ResponseBody = string.Empty,
+                    ResponseStatusCode = 0,
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+                _context.IdempotencyRecords.Add(idempotencyRecord);
+
+                // Reserva a chave sob o índice UNIQUE. A row permanece invisível até o commit
+                // e será revertida junto com estoque/vendas caso qualquer etapa falhe.
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
             var linhas = request.Itens!;
             var ids = linhas.Select(x => x.ItemId).ToArray();
             var itens = await _context.Itens
@@ -79,27 +167,62 @@ public sealed class RegistrarVendaService
 
             await _context.Venda.AddRangeAsync(vendas, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
+
+            var responseBody = JsonSerializer.Serialize(vendas, JsonOptions);
+            const int responseStatusCode = StatusCodes.Status200OK;
+            if (idempotencyRecord is not null)
+            {
+                idempotencyRecord.ResponseBody = responseBody;
+                idempotencyRecord.ResponseStatusCode = responseStatusCode;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+
             await transaction.CommitAsync(cancellationToken);
             _context.ChangeTracker.Clear();
 
-            return vendas;
-        }
-        catch (VendaException)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
-        catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw new VendaException(StatusCodes.Status409Conflict,
-                "A venda conflitou com outra operação de estoque. Tente novamente.");
+            return new RegistrarVendaResult(responseBody, responseStatusCode, vendas, false);
         }
         catch
         {
             await transaction.RollbackAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    private static RegistrarVendaResult ReproduzirResposta(IdempotencyRecord record, string requestHash)
+    {
+        var savedHash = Encoding.ASCII.GetBytes(record.RequestHash);
+        var currentHash = Encoding.ASCII.GetBytes(requestHash);
+        if (savedHash.Length != currentHash.Length || !CryptographicOperations.FixedTimeEquals(savedHash, currentHash))
+        {
+            throw new VendaException(StatusCodes.Status409Conflict,
+                "Esta Idempotency-Key já foi utilizada com outra venda.");
+        }
+
+        if (record.ResponseStatusCode == 0 || string.IsNullOrEmpty(record.ResponseBody))
+        {
+            throw new VendaException(StatusCodes.Status503ServiceUnavailable,
+                "A operação idempotente ainda não possui uma resposta concluída. Reenvie a mesma chave.");
+        }
+
+        return new RegistrarVendaResult(record.ResponseBody, record.ResponseStatusCode, Array.Empty<Venda>(), true);
+    }
+
+    private static bool IsBusyOrUniqueKey(SqliteException exception)
+        => exception.SqliteErrorCode is 5 or 6
+            || exception.SqliteExtendedErrorCode is 1555 or 2067;
+
+    private static string CalcularHash(RegistrarVendaCommand request)
+    {
+        var canonical = new CanonicalVendaRequest(
+            request.FormaId,
+            request.Itens!
+                .OrderBy(x => x.ItemId)
+                .Select(x => new CanonicalVendaItem(x.ItemId, x.Quantidade))
+                .ToArray());
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(canonical, JsonOptions);
+        return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
     private static void ValidarEntrada(RegistrarVendaCommand request)
@@ -130,4 +253,7 @@ public sealed class RegistrarVendaService
                 "A lista contém ItemId duplicado. Consolide a quantidade em uma única linha.");
         }
     }
+
+    private sealed record CanonicalVendaRequest(int FormaId, IReadOnlyList<CanonicalVendaItem> Itens);
+    private sealed record CanonicalVendaItem(int ItemId, int Quantidade);
 }
