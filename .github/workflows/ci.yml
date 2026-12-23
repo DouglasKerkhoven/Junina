@@ -45,7 +45,7 @@ jobs:
       - name: Build solution
         run: dotnet build curitibano.microservico.junina.sln --configuration Release --no-restore
 
-      - name: Install EF Core CLI
+      - name: Build DatabaseTools explicitly\n        run: dotnet build Junina.DatabaseTools/Junina.DatabaseTools.csproj --configuration Release --no-restore\n\n      - name: Install EF Core CLI
         run: |
           dotnet tool install --global dotnet-ef --version 10.0.16
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
