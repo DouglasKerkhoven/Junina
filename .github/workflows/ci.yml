@@ -1,0 +1,85 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - feature/fase-00-baseline
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Restore, build, and test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore solution
+        run: dotnet restore curitibano.microservico.junina.sln
+
+      - name: Build solution
+        run: dotnet build curitibano.microservico.junina.sln --configuration Release --no-restore
+
+      - name: Run tests
+        run: >-
+          dotnet test curitibano.microservico.junina.sln
+          --configuration Release
+          --no-build
+          --logger "trx;LogFileName=Junina.Tests.trx"
+          --results-directory TestResults
+
+      - name: Add test results to run summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          files = sorted(Path("TestResults").rglob("*.trx")) if Path("TestResults").exists() else []
+          lines = ["## Backend test results", ""]
+          if not files:
+              lines.append("No TRX result file was generated. Check the test step output.")
+          else:
+              for file in files:
+                  root = ET.parse(file).getroot()
+                  counters = root.find(".//{*}Counters")
+                  if counters is None:
+                      lines.append(f"- {file}: TRX has no counters; inspect the test log.")
+                      continue
+                  values = counters.attrib
+                  lines.append(
+                      f"- {file}: total {values.get('total', '?')}, "
+                      f"passed {values.get('passed', '?')}, "
+                      f"failed {values.get('failed', '?')}, "
+                      f"not executed {values.get('notExecuted', '?')}."
+                  )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY
