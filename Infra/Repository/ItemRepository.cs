@@ -21,12 +21,12 @@ namespace curitibano.microservico.junina.Infra.Repository
 
         public async Task<Item?> ObterPorId(int id)
         {
-            return await _context.Itens.FindAsync(id);
+            return await _context.Itens.FirstOrDefaultAsync(x => x.Id == id && x.Ativo);
         }
 
         public async Task<List<Item>> ObterTodos()
         {
-            return await _context.Itens.ToListAsync();
+            return await _context.Itens.Where(x => x.Ativo).ToListAsync();
         }
 
         public async Task Atualizar(Item item)
@@ -35,14 +35,16 @@ namespace curitibano.microservico.junina.Infra.Repository
             await _context.SaveChangesAsync();
         }
 
-        public async Task Remover(int id)
+        public async Task<bool> Desativar(int id)
         {
-            var item = _context.Itens.Find(id);
-            if (item != null)
+            var item = await _context.Itens.FirstOrDefaultAsync(x => x.Id == id);
+            if (item is null) return false;
+            if (item.Ativo)
             {
-                _context.Itens.Remove(item);
+                item.Ativo = false;
                 await _context.SaveChangesAsync();
             }
+            return true;
         }
     }
 }
