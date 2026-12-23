@@ -148,7 +148,7 @@ A execução [51356123279](https://github.com/DouglasKerkhoven/Junina_Front/acti
 
 ### Docker e limitações
 
-Os Dockerfiles continuam usando imagens mcr.microsoft.com/dotnet/aspnet:10.0 e sdk:10.0. A validação de containers não faz parte dos jobs .NET e não foi executada. Separadamente, é possível testar cada imagem com docker build -f Dockerfile . no diretório raiz do respetivo repositório: os Dockerfiles usam imagens públicas do MCR e não requerem secrets. Esse ensaio não foi feito nesta fase e não deve ser confundido com resultado de CI.
+Os Dockerfiles continuam usando imagens mcr.microsoft.com/dotnet/aspnet:10.0 e sdk:10.0. A validação de containers não faz parte dos jobs .NET e não foi executada. A construção ainda não foi executada. Embora as imagens base sejam públicas, o Dockerfile do backend usa o contexto e copia a árvore do repositório, que inclui arquivos SQLite sem confirmação de serem cópias não produtivas. Para respeitar a restrição de não acessar SQLite de produção, não foi executado docker build até existir contexto comprovadamente isolado e sem dados ativos.
 
 As execuções observadas validam restore/build/test nos commits listados, mas não verificam segurança em produção, comportamento fiscal, acesso ao banco real ou estado de alterações locais. Este ambiente não possui clone Git local; git status de worktrees locais continua indisponível. Os testes backend usam SQLite em memória e não acessam itens.db, itens.db-wal ou itens.db-shm.
 
@@ -202,4 +202,19 @@ Procedimento somente para operador autorizado, após comprovar o caminho ativo e
 7. Guardar backup e evidências sob controle de acesso e retenção; não versionar nem anexar arquivo de dados ao Git.
 
 **Estado nesta fase:** backup não criado, `integrity_check`, SHA-256 e teste de restauração não executados. O arquivo ativo não foi comprovado nem estava acessível por esta conexão GitHub. A pendência só fecha com evidências do operador e validação da restauração em ambiente isolado.
+
+### 9.4 Diagnóstico do Docker Compose e proposta
+
+O arquivo auditado é `Manifest/docker-compose.yml` no repositório backend. Considerando que caminhos de build e bind mounts são resolvidos em relação ao diretório do Compose:
+
+- API: `context: ../Junina` e `dockerfile: Dockerfile` pressupõem um diretório irmão `Junina`. Em um clone independente chamado `Junina`, esse endereço seria o repositório atual (estrutura de checkout comum não garante esse nome/caminho).
+- Frontend: `context: ./Junina_Front` pressupõe frontend dentro de `Manifest`, o que não corresponde a dois repositórios independentes clonados separadamente.
+- Volume `./Junina/itens.db:/app/itens.db` também resolve dentro de `Manifest`; não corresponde ao arquivo `itens.db` na raiz backend observado nesta árvore. A origem pode ainda ser criada como diretório quando não existe; não montar até confirmar origem e tipo.
+- API publica `5000:80` e frontend `5001:80` sem endereço host explícito; não restringe à loopback na declaração atual. A exposição do host real depende do Docker e firewall do ambiente.
+- Ambos definem `ASPNETCORE_ENVIRONMENT=Development`. A API ouve porta 80 dentro do container.
+- Front depende de `api`, mas não há garantia de prontidão. O frontend não configura `URL_JUNINA_API` no Compose. `localhost` dentro do container front aponta para o próprio front, não para API; a comunicação entre serviços deve usar DNS do serviço, como `http://api/`, após confirmar configuração efetiva do HttpClient.
+
+Proposta para ambiente local de desenvolvimento (não aplicada): usar uma composição externa com estrutura explícita `workspace/Junina`, `workspace/Junina_Front` e `workspace/compose.yaml`; definir contexts `./Junina` e `./Junina_Front`, caminho Dockerfile em cada repositório e `URL_JUNINA_API=http://api/` para front. Para banco local, configurar um caminho persistente explícito e confirmado, com cópia de desenvolvimento identificada; nunca usar implicitamente a cópia versionada nem volume de produção. Restringir publicação de portas de desenvolvimento a `127.0.0.1`; em produção, manter API somente na rede interna e expor apenas gateway revisado. Adicionar healthcheck antes de depender da prontidão do serviço. Validar binds/caminhos com `docker compose config` em diretório temporário e sem segredos/dados reais.
+
+Nenhum compose, Dockerfile, volume, porta ou ambiente foi alterado. A construção Docker não foi executada: o contexto atual do backend inclui `itens.db` e sidecars e não foi comprovado que não contenham dados de produção. Builds .NET no Actions não executam migrations nem abrem esses arquivos.
 
