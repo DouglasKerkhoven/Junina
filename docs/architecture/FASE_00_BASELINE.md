@@ -218,3 +218,11 @@ Proposta para ambiente local de desenvolvimento (não aplicada): usar uma compos
 
 Nenhum compose, Dockerfile, volume, porta ou ambiente foi alterado. A construção Docker não foi executada: o contexto atual do backend inclui `itens.db` e sidecars e não foi comprovado que não contenham dados de produção. Builds .NET no Actions não executam migrations nem abrem esses arquivos.
 
+### 9.5 Validação automatizada após remoção
+
+GitHub Actions backend, run [51358324054](https://github.com/DouglasKerkhoven/Junina/actions/runs/51358324054), executado no commit `8de2db0d2c00871c545424791700e463820cf9c3`: restore passou, build Release passou e os seis testes passaram (6 aprovados, 0 falhos, 0 ignorados). O build registrou dois warnings preexistentes: possível dereferência nula em `Application/AtualizarItem.cs:27` (CS8602) e variável `ex` não usada em `Controllers/ItemController.cs:31` (CS0168). Não houve alteração nos testes.
+
+O build frontend da Fase 0.1 permaneceu aprovado no run [51356123279](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/51356123279); nenhum arquivo frontend foi alterado na Fase 0.2. Não existe projeto de testes frontend conhecido na árvore inspecionada.
+
+Docker não foi construído, pelas razões da seção 9.4. Não houve acesso ao banco real nem operação de backup; contenção de rede ainda não foi aplicada ou comprovada. Logo, aprovação dos testes não fecha os bloqueios operacionais da Fase 0.2.
+
