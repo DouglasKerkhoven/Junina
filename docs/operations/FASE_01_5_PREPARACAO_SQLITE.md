@@ -37,3 +37,29 @@ Checklist pré-migration: banco ativo identificado; janela sem escritores; backu
 ## Segurança e limites
 
 Esta fase não acessou nenhum arquivo SQLite do repositório ou banco operacional, não executa migrations, não modifica configuração da API e não altera o csproj da API. A ferramenta relata falhas sem tentar reparar bancos. O relatório não lista linhas de negócio, apenas metadados e contagens. WAL é capturado pela API de backup SQLite, não por cópia do arquivo principal.
+
+
+## Códigos de saída e exemplos
+
+Todos os comandos retornam `0` quando concluem a ação/verificação, e `1` quando há erro de argumento, acesso, integridade, FK ou validação. Uso inválido sem argumentos retorna `2`. `verify` também retorna `1` se faltar tabela esperada, houver integrity_check diferente de `ok` ou qualquer linha em foreign_key_check.
+
+Exemplo de saída (valores ilustrativos, não evidência operacional):
+
+```json
+{
+  "Integrity": "ok",
+  "ForeignKeyViolations": 0,
+  "ItemCount": 12,
+  "SaleCount": 34,
+  "IdempotencyCount": 34,
+  "MissingTables": []
+}
+```
+
+O comando `backup` registra SHA-256 do arquivo final. A criação usa uma reserva exclusiva de destino com `FileMode.CreateNew`; um caminho existente provoca falha, inclusive em corrida concorrente. O backup em si usa `SqliteConnection.BackupDatabase`, que inclui páginas confirmadas mantidas em WAL.
+
+## Cobertura de testes
+
+Os testes usam somente bancos temporários sintéticos e executam o CLI como processo real. Cobrem inspect/verify, backup/restore-test, hash inalterado da origem, tabela ausente, destino preexistente e origem igual ao destino. O pipeline também compila a ferramenta como projeto da solução, executa todos os testes em Release e mantém validação de migrations.
+
+Limitações: os testes não identificam o banco ativo do ambiente, não comprovam backup operacional e não cobrem uma falha física de disco durante a escrita do backup. O operador autorizado ainda precisa identificar o arquivo ativo com evidência ambiental, executar os comandos em caminho explícito e guardar os relatórios e hash.
