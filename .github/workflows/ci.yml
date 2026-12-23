@@ -61,8 +61,10 @@ jobs:
         run: |
           grep -q 'Ativo' "$RUNNER_TEMP/junina-migrations.sql"
           grep -q 'NO ACTION' "$RUNNER_TEMP/junina-migrations.sql"
-          if grep -qi 'DROP TABLE.*Venda' "$RUNNER_TEMP/junina-migrations.sql"; then
-            echo "Unexpected destructive Venda table drop in migration script."
+          grep -q 'CREATE TABLE "Venda_new"' "$RUNNER_TEMP/junina-migrations.sql"
+          grep -q 'INSERT INTO "Venda_new"' "$RUNNER_TEMP/junina-migrations.sql"
+          if grep -Eqi 'DROP TABLE.*(Itens|IdempotencyRecords)' "$RUNNER_TEMP/junina-migrations.sql"; then
+            echo "Unexpected drop of a table containing item or idempotency history."
             exit 1
           fi
 
