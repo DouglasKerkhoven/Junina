@@ -45,6 +45,27 @@ jobs:
       - name: Build solution
         run: dotnet build curitibano.microservico.junina.sln --configuration Release --no-restore
 
+      - name: Install EF Core CLI
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: List EF migrations
+        run: dotnet ef migrations list --project curitibano.microservico.junina.csproj
+
+      - name: Generate EF migration script
+        run: dotnet ef migrations script --project curitibano.microservico.junina.csproj --output "$RUNNER_TEMP/junina-migrations.sql"
+
+      - name: Validate generated migration script
+        shell: bash
+        run: |
+          grep -q 'Ativo' "$RUNNER_TEMP/junina-migrations.sql"
+          grep -q 'NO ACTION' "$RUNNER_TEMP/junina-migrations.sql"
+          if grep -qi 'DROP TABLE.*Venda' "$RUNNER_TEMP/junina-migrations.sql"; then
+            echo "Unexpected destructive Venda table drop in migration script."
+            exit 1
+          fi
+
       - name: Run tests
         run: >-
           dotnet test curitibano.microservico.junina.sln
