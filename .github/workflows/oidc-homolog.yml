@@ -72,13 +72,17 @@ jobs:
           certutil -A -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb" -n junina-homolog-ca -t "C,," -i homologation/.work/tls/ca.crt
       - name: Start isolated services
         run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d --build
+      - name: Check real browser login and callback
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/browser_tests.py --smoke
       - name: Run real OIDC and API checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/oidc_tests.py
       - name: Run browser checks
-        if: always() && !cancelled()
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers

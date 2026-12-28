@@ -2,6 +2,7 @@
 import hashlib
 import json
 import subprocess
+import sys
 import time
 import uuid
 from urllib.parse import urlsplit
@@ -31,6 +32,18 @@ def main():
                 response = s.get(FRONT + "/itens", allow_redirects=False, timeout=20)
                 assert response.status_code in (302, 303) and "/account/login" in response.headers["Location"]
         results.case("Anonymous frontend redirects to login", initial)
+        navigation = []
+        def record(response):
+            if not response.request.is_navigation_request():
+                return
+            u = urlsplit(response.url)
+            host = "frontend" if u.hostname == "localhost" else "identity" if u.hostname == "id.junina.test" else "other"
+            path = u.path
+            route = (path if path in ("/", "/account/login", "/signin-oidc", "/account/signed-out")
+                     else "/authorize" if path.endswith("/protocol/openid-connect/auth")
+                     else "/login-actions" if "/login-actions/" in path else "/other")
+            navigation.append(f"{host} {route} {response.status}")
+        page.on("response", record)
         def login_a():
             page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
             assert urlsplit(page.url).hostname == "id.junina.test"
@@ -41,6 +54,12 @@ def main():
             assert auth and auth[0]["secure"] and auth[0]["httpOnly"]
             return True
         logged = results.case("OIDC login, callback and secure cookie", login_a)
+        if not logged:
+            print("Login navigation:", " | ".join(navigation[-30:]))
+        if "--smoke" in sys.argv:
+            a.close()
+            browser.close()
+            return results.finish()
         if not logged:
             for name in ("Items page", "Create item", "Register sale", "Reports", "Token storage",
                          "Session isolation", "Pending recovery", "Session expiration", "Restart", "API outage", "Provider outage"):
