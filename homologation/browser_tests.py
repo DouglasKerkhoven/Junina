@@ -29,7 +29,8 @@ def stage(name):
 def open_login(page, user):
     page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
     login(page, user)
-    page.wait_for_url(FRONT + "/", timeout=60000)
+    page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+    ready(page)
 
 def ready(page):
     page.locator('main[data-interactive="true"]').wait_for(state="attached", timeout=45000)
@@ -73,7 +74,8 @@ def main():
             page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
             assert urlsplit(page.url).hostname == "id.junina.test"
             login(page, "a")
-            page.wait_for_url(FRONT + "/", timeout=60000)
+            page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+            ready(page)
             cookies = a.cookies()
             auth = [c for c in cookies if c["name"].startswith(".AspNetCore.Cookies")]
             assert auth and auth[0]["secure"] and auth[0]["httpOnly"]
@@ -223,7 +225,8 @@ def main():
             page.get_by_role("button", name="Reenviar tentativa").click()
             visible(page, ".alert-danger")
             page.get_by_role("link", name="Renovar sessão").click()
-            page.wait_for_url(FRONT + "/", timeout=60000)
+            page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+            ready(page)
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
             ready(page)
             visible(page, "button:has-text('Reenviar tentativa')")
@@ -245,7 +248,8 @@ def main():
             seen = []
             page.on("response", lambda response: seen.append(urlsplit(response.url).path))
             page.goto(FRONT + "/itens", wait_until="domcontentloaded", timeout=60000)
-            page.wait_for_url(FRONT + "/", timeout=60000)
+            page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+            ready(page)
             page.goto(FRONT + "/itens", wait_until="domcontentloaded")
             ready(page)
             visible(page, "text=Homolog Milho")
