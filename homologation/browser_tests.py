@@ -33,7 +33,7 @@ def open_login(page, user):
     with stage("login-navigation"):
         for attempt in range(3):
             try:
-                page.goto(FRONT + "/account/login", wait_until="commit", timeout=30000)
+                page.goto(FRONT + "/account/login?reauthenticate=true", wait_until="commit", timeout=30000)
                 break
             except Exception as exc:
                 if attempt == 2 or "interrupted" not in str(exc).lower():
@@ -237,7 +237,8 @@ def main():
             time.sleep(65)
             page.get_by_role("button", name="Reenviar tentativa").click()
             visible(page, ".alert-danger")
-            page.get_by_role("link", name="Renovar sessão").click()
+            page.get_by_role("link", name="Renovar sessão").click(no_wait_after=True)
+            login(page, "a")
             page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
             ready(page)
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
