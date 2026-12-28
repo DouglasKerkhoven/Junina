@@ -49,7 +49,8 @@ def main():
             dest_path = (dest.path if dest.path in ("/", "/account/login", "/signin-oidc") else
                          "/authorize" if dest.path.endswith("/protocol/openid-connect/auth") else "/other")
             marker = " return-url" if "ReturnUrl=" in dest.query or "returnUrl=" in dest.query else ""
-            navigation.append(f"{host} {route} {response.status} -> {dest_host} {dest_path}{marker}")
+            flow = " flow-v2" if response.headers.get("x-junina-login-flow") == "oidc-v2" else ""
+            navigation.append(f"{host} {route} {response.status}{flow} -> {dest_host} {dest_path}{marker}")
         page.on("response", record)
         def login_a():
             page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
