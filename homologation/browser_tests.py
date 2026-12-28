@@ -41,8 +41,9 @@ def open_login(page, user):
                 page.wait_for_timeout(500)
     with stage("login-form"):
         login(page, user)
-    with stage("login-return"):
+    with stage("login-return-url"):
         page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+    with stage("login-return-ready"):
         ready(page)
 
 def ready(page):
@@ -229,7 +230,16 @@ def main():
                     visible(page, "button:has-text('Reenviar tentativa')")
             finally:
                 other_tab.close()
-        results.case("Logout across tabs and user switch preserve ownership", switch_user)
+        switched = results.case("Logout across tabs and user switch preserve ownership", switch_user)
+        if switched is None and results.rows[-1]["status"] == "failed":
+            u = urlsplit(page.url)
+            host = "frontend" if u.hostname == "localhost" else "identity" if u.hostname == "id.junina.test" else "other"
+            path = (u.path if u.path in ("/", "/account/login", "/signin-oidc", "/account/signed-out")
+                    else "/login-actions" if "/login-actions/" in u.path else "/other")
+            print("Switch location:", host, path)
+            print("Switch form state:", "username" if page.locator("#username").count() else "no-username",
+                  "error" if page.locator("#input-error, #kc-error-message").count() else "no-error")
+            print("Switch navigation:", " | ".join(navigation[-25:]))
 
         def expire_reauthenticate():
             assert pending
