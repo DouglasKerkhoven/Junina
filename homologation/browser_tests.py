@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+import hashlib
+import json
+import subprocess
+import time
+import uuid
+from urllib.parse import urlsplit
+from playwright.sync_api import sync_playwright
+from support import API, ENV, FRONT, WORK, Results, http, launch, login, probe_token, token_claims
+from oidc_tests import machine, compose, wait_ready
+
+results = Results("browser")
+
+def open_login(page, user):
+    page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
+    login(page, user)
+    page.wait_for_url(FRONT + "/**", timeout=60000)
+
+def visible(page, selector):
+    page.locator(selector).first.wait_for(state="visible", timeout=30000)
+
+def main():
+    wait_ready()
+    with sync_playwright() as p:
+        browser = launch(p)
+        a = browser.new_context()
+        page = a.new_page()
+        state = {}
+        def initial():
+            with http() as s:
+                response = s.get(FRONT + "/itens", allow_redirects=False, timeout=20)
+                assert response.status_code in (302, 303) and "/account/login" in response.headers["Location"]
+        results.case("Anonymous frontend redirects to login", initial)
+        def login_a():
+            page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
+            assert urlsplit(page.url).hostname == "id.junina.test"
+            login(page, "a")
+            page.wait_for_url(FRONT + "/**", timeout=60000)
+            cookies = a.cookies()
+            auth = [c for c in cookies if c["name"].startswith(".AspNetCore.Cookies")]
+            assert auth and auth[0]["secure"] and auth[0]["httpOnly"]
+            return True
+        logged = results.case("OIDC login, callback and secure cookie", login_a)
+        if not logged:
+            for name in ("Items page", "Create item", "Register sale", "Reports", "Token storage",
+                         "Session isolation", "Pending recovery", "Session expiration", "Restart", "API outage", "Provider outage"):
+                results.blocked(name)
+            browser.close()
+            return results.finish()
+
+        def items():
+            page.goto(FRONT + "/itens", wait_until="domcontentloaded")
+            visible(page, "text=Homolog Milho")
+        results.case("Authenticated items page", items)
+        description = "Homolog Browser " + uuid.uuid4().hex[:10]
+        def create():
+            page.get_by_role("button", name="Adicionar Novo Item").click()
+            page.get_by_placeholder("Descrição").fill(description)
+            page.get_by_placeholder("Quantidade").fill("20")
+            page.get_by_placeholder("Valor").fill("7")
+            page.get_by_role("button", name="Salvar").click()
+            visible(page, "text=" + description)
+        results.case("Create synthetic item", create)
+
+        def sale():
+            page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            row = page.locator("tr").filter(has_text=description)
+            row.locator("input[type=number]").fill("2")
+            row.locator("input[type=number]").blur()
+            page.locator("#formaPagamento").select_option("2")
+            page.get_by_role("button", name="Confirmar Venda").click()
+            visible(page, "text=A venda foi registrada com sucesso")
+        results.case("Transactional sale through frontend", sale)
+
+        def report():
+            page.goto(FRONT + "/relatorio-vendas", wait_until="domcontentloaded")
+            visible(page, "text=" + description)
+        results.case("Sales report through frontend", report)
+
+        def storage():
+            assert page.evaluate("""() => ![...Object.values(localStorage), ...Object.values(sessionStorage)]
+                .some(v => typeof v === 'string' && /eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\./.test(v))""")
+        results.case("No JWT in browser storage", storage)
+
+        def simultaneous():
+            b = browser.new_context()
+            try:
+                second = b.new_page()
+                open_login(second, "b")
+                visible(second, "text=Festa Junina")
+                ca = [c["value"] for c in a.cookies() if c["name"].startswith(".AspNetCore.Cookies")]
+                cb = [c["value"] for c in b.cookies() if c["name"].startswith(".AspNetCore.Cookies")]
+                assert ca and cb and ca != cb
+            finally:
+                b.close()
+        results.case("Two simultaneous user sessions", simultaneous)
+
+        def pending_setup():
+            token = probe_token(browser)["access_token"]
+            claims = token_claims(token)
+            owner = hashlib.sha256((claims["iss"] + "\0" + claims["sub"]).encode()).hexdigest().upper()
+            with http() as s:
+                headers = {"Authorization": "Bearer " + token}
+                response = s.get(API + "/api/item", headers=headers, timeout=20)
+                response.raise_for_status()
+                item = next(x for x in response.json() if x["descricao"] == description)
+                key = str(uuid.uuid4())
+                body = {"formaId": 2, "itens": [{"itemId": item["id"], "quantidade": 1}]}
+                response = s.post(API + "/api/vendas", headers={**headers, "Idempotency-Key": key}, json=body, timeout=20)
+                assert response.status_code == 200
+                state.update(key=key, body=body, owner=owner, item=item["id"])
+            page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            attempt = {"idempotencyKey": key, "request": body, "state": 1,
+                       "createdAtUtc": "2026-01-01T00:00:00Z", "ownerIdentity": owner}
+            page.evaluate("([key,value]) => sessionStorage.setItem(key, value)",
+                          ["junina.pending-sale.v2." + owner, json.dumps(attempt)])
+            page.reload(wait_until="domcontentloaded")
+            visible(page, "button:has-text('Reenviar tentativa')")
+            return True
+        pending = results.case("Prepare uncertain committed sale with original key", pending_setup)
+
+        def switch_user():
+            assert pending
+            other_tab = a.new_page()
+            try:
+                other_tab.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                visible(other_tab, "button:has-text('Reenviar tentativa')")
+                page.locator("form[action='/account/logout'] button").click()
+                page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
+                # An already-open circuit must not forward the removed session token.
+                other_tab.get_by_role("button", name="Reenviar tentativa").click()
+                visible(other_tab, ".alert-danger")
+                a.clear_cookies()
+                open_login(page, "b")
+                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                visible(page, "button:has-text('Confirmar Venda')")
+                assert page.get_by_role("button", name="Reenviar tentativa").count() == 0
+                page.locator("form[action='/account/logout'] button").click()
+                page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
+                a.clear_cookies()
+                open_login(page, "a")
+                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                visible(page, "button:has-text('Reenviar tentativa')")
+            finally:
+                other_tab.close()
+        results.case("Logout across tabs and user switch preserve ownership", switch_user)
+
+        def expire_reauthenticate():
+            assert pending
+            # The homolog frontend token lasts 90 seconds and its cache expires 30 seconds earlier.
+            time.sleep(65)
+            page.get_by_role("button", name="Reenviar tentativa").click()
+            visible(page, ".alert-danger")
+            page.get_by_role("link", name="Renovar sessão").click()
+            page.wait_for_url(FRONT + "/**", timeout=60000)
+            page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            visible(page, "button:has-text('Reenviar tentativa')")
+            token = machine()
+            with http() as s:
+                headers = {"Authorization": "Bearer " + token}
+                before = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
+                stock_before = s.get(API + "/api/item/id/" + str(state["item"]), headers=headers, timeout=20).json()
+                page.get_by_role("button", name="Reenviar tentativa").click()
+                visible(page, "text=A venda foi registrada com sucesso")
+                after = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
+                stock_after = s.get(API + "/api/item/id/" + str(state["item"]), headers=headers, timeout=20).json()
+                assert len(before) == len(after) and stock_before["quantidade"] == stock_after["quantidade"]
+        results.case("Expiration, reauthentication and idempotent pending replay", expire_reauthenticate)
+
+        def restart():
+            compose("restart", "frontend")
+            time.sleep(5)
+            seen = []
+            page.on("response", lambda response: seen.append(urlsplit(response.url).path))
+            page.goto(FRONT + "/itens", wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_url(FRONT + "/**", timeout=60000)
+            visible(page, "text=Homolog Milho")
+            assert "/account/login" in seen
+        results.case("Frontend restart requires a new local session", restart)
+
+        def api_outage():
+            compose("stop", "api")
+            try:
+                with http() as s:
+                    try:
+                        s.get(API + "/api/item", timeout=3)
+                        raise AssertionError("API unexpectedly reachable")
+                    except __import__("requests").ConnectionError:
+                        pass
+            finally:
+                compose("start", "api")
+                wait_ready()
+        results.case("Temporary API outage and recovery", api_outage)
+
+        def provider_outage():
+            compose("stop", "keycloak")
+            fresh = browser.new_context()
+            try:
+                fresh_page = fresh.new_page()
+                try:
+                    fresh_page.goto(FRONT + "/account/login", wait_until="domcontentloaded", timeout=15000)
+                except Exception:
+                    pass
+                assert not any(c["name"].startswith(".AspNetCore.Cookies") for c in fresh.cookies())
+            finally:
+                fresh.close()
+                compose("start", "keycloak")
+                wait_ready()
+        results.case("Provider outage cannot create an authenticated session", provider_outage)
+        a.close()
+        browser.close()
+    return results.finish()
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        results.rows.append({"scenario": "Browser harness", "status": "failed", "errorType": type(exc).__name__})
+        raise SystemExit(results.finish())

@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Prepare a new, isolated Linux/Docker homologation workspace."""
+import argparse
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+
+HERE = Path(__file__).resolve().parent
+WORK = HERE / ".work"
+ROOT = HERE.parent
+
+def run(args):
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+def stage(repo, destination, kind):
+    names = subprocess.check_output(["git", "-C", str(repo), "ls-files", "-z"]).decode().split("\0")
+    roots = ("Application/", "Controllers/", "Domain/", "Infra/", "Migrations/", "Security/") if kind == "api" else ("Components/", "Service/", "Security/", "wwwroot/")
+    exact = {"Program.cs", "curitibano.microservico.junina.csproj"} if kind == "api" else {"Program.cs", "curitibano.blazor.junino.csproj"}
+    allowed_static = {".css", ".js", ".map", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".gif", ".webp"}
+    for name in names:
+        if not name or not (name in exact or name.startswith(roots)):
+            continue
+        rel = Path(name)
+        if rel.is_absolute() or ".." in rel.parts or any(p in {"bin", "obj"} for p in rel.parts):
+            continue
+        if rel.suffix.lower() not in {".cs", ".csproj", ".razor", ".cshtml"} | allowed_static:
+            continue
+        src = repo / rel
+        if src.is_symlink() or not src.is_file():
+            raise RuntimeError("Unexpected source entry")
+        target = destination / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, target)
+    forbidden = [p for p in destination.rglob("*") if p.is_file() and
+                 (".db" in p.name.lower() or p.name.lower().endswith(("-wal", "-shm")))]
+    if forbidden:
+        raise RuntimeError("Database artifact in build context")
+    shutil.copyfile(HERE / ("Dockerfile." + ("api" if kind == "api" else "frontend")), destination / "Dockerfile")
+    shutil.copyfile(WORK / "tls/ca.crt", destination / "ca.crt")
+
+def client(client_id, secret=None, probe=False, machine=False):
+    attributes = {"access.token.header.type.rfc9068": "true"}
+    if not machine:
+        attributes["pkce.code.challenge.method"] = "S256"
+    result = {
+        "clientId": client_id, "protocol": "openid-connect", "enabled": True,
+        "publicClient": secret is None, "standardFlowEnabled": not machine,
+        "directAccessGrantsEnabled": False, "serviceAccountsEnabled": machine,
+        "attributes": attributes, "optionalClientScopes": ["junina-api"],
+        "defaultClientScopes": ["profile", "email", "roles"],
+    }
+    if secret:
+        result["secret"] = secret
+    if not machine:
+        result["redirectUris"] = ["https://localhost:7443/" + ("homolog-callback" if probe else "signin-oidc")]
+    if probe:
+        attributes["access.token.lifespan"] = "60"
+    if client_id == "junina-frontend":
+        attributes["access.token.lifespan"] = "90"
+    return result
+
+def realm(name, env):
+    return {
+        "realm": name, "enabled": True, "sslRequired": "all",
+        "registrationAllowed": False, "resetPasswordAllowed": False,
+        "accessTokenLifespan": 300, "ssoSessionIdleTimeout": 900, "ssoSessionMaxLifespan": 1800,
+        "clients": [
+            client("junina-frontend", env["FRONT_CLIENT_SECRET"]),
+            client("junina-probe", probe=True),
+            client("junina-machine", env["PROBE_SECRET"], machine=True),
+        ],
+        "clientScopes": [{
+            "name": "junina-api", "protocol": "openid-connect",
+            "attributes": {"include.in.token.scope": "true"},
+            "protocolMappers": [{
+                "name": "junina-api-audience", "protocol": "openid-connect",
+                "protocolMapper": "oidc-audience-mapper",
+                "config": {"included.custom.audience": "junina-api",
+                           "access.token.claim": "true", "id.token.claim": "true"}
+            }]
+        }],
+        "users": [{
+            "username": "operador-a", "enabled": True, "emailVerified": True,
+            "email": "operador-a@example.test", "firstName": "Operador", "lastName": "A",
+            "credentials": [{"type": "password", "value": env["USER_A_PASSWORD"], "temporary": False}]
+        }, {
+            "username": "operador-b", "enabled": True, "emailVerified": True,
+            "email": "operador-b@example.test", "firstName": "Operador", "lastName": "B",
+            "credentials": [{"type": "password", "value": env["USER_B_PASSWORD"], "temporary": False}]
+        }]
+    }
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--frontend", required=True, type=Path)
+    args = parser.parse_args()
+    frontend = args.frontend.resolve()
+    if WORK.exists() or WORK.is_symlink():
+        raise SystemExit("Workspace already exists. Run cleanup.py first.")
+    for port in (7443, 7444, 8443):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", port))
+    WORK.mkdir(mode=0o700)
+    (WORK / ".junina-homolog-marker").write_text("junina-homolog-v1")
+    tls, private = WORK / "tls", WORK / "private"
+    tls.mkdir()
+    private.mkdir(mode=0o700)
+    (WORK / "realm").mkdir()
+    run(["openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "7",
+         "-subj", "/CN=Junina disposable homolog CA", "-keyout", str(private / "ca.key"),
+         "-out", str(tls / "ca.crt"), "-addext", "basicConstraints=critical,CA:TRUE",
+         "-addext", "keyUsage=critical,keyCertSign,cRLSign"])
+    run(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes",
+         "-subj", "/CN=localhost", "-keyout", str(tls / "server.key"), "-out", str(private / "server.csr")])
+    ext = private / "extensions.cnf"
+    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,DNS:id.junina.test,DNS:api,DNS:frontend,IP:127.0.0.1\n")
+    run(["openssl", "x509", "-req", "-in", str(private / "server.csr"),
+         "-CA", str(tls / "ca.crt"), "-CAkey", str(private / "ca.key"), "-CAcreateserial",
+         "-days", "7", "-extfile", str(ext), "-out", str(tls / "server.crt")])
+    # The generated workspace is private. Container users need read access to the mounted leaf key.
+    os.chmod(tls / "server.key", 0o644)
+    env = {"COMPOSE_PROJECT_NAME": "junina-h-" + secrets.token_hex(8)}
+    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD"):
+        env[key] = secrets.token_hex(24)
+    envfile = WORK / "runtime.env"
+    envfile.write_text("".join(f"{k}={v}\n" for k, v in env.items()))
+    os.chmod(envfile, 0o600)
+    for name in ("junina-homolog", "junina-other"):
+        (WORK / "realm" / (name + "-realm.json")).write_text(json.dumps(realm(name, env)))
+    stage(ROOT, WORK / "stage/api", "api")
+    stage(frontend, WORK / "stage/frontend", "frontend")
+    print("Disposable workspace prepared. No database files were copied.")
+
+if __name__ == "__main__":
+    main()

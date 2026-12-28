@@ -1,0 +1,98 @@
+name: OIDC homologation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/fase-00-baseline
+    paths:
+      - "homologation/**"
+      - ".github/workflows/oidc-homolog.yml"
+      - "Security/**"
+      - "Program.cs"
+      - "curitibano.microservico.junina.csproj"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oidc-homolog-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  homolog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out backend source without databases
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /Application/
+            /Controllers/
+            /Domain/
+            /Infra/
+            /Migrations/
+            /Security/
+            /homologation/
+            /.github/
+      - name: Check out pinned frontend source
+        uses: actions/checkout@v7
+        with:
+          repository: DouglasKerkhoven/Junina_Front
+          ref: 73fa85ce35c609ecff9cfdc4cc4c8f69b5ab19ab
+          path: frontend-src
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /Components/
+            /Service/
+            /Security/
+            /wwwroot/
+      - name: Prepare disposable certificates and source contexts
+        run: python3 homologation/prepare.py --frontend frontend-src
+      - name: Install browser dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3-tools
+          python3 -m venv homologation/.work/venv
+          homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.32.5
+          PLAYWRIGHT_BROWSERS_PATH="$PWD/homologation/.work/pw-browsers" homologation/.work/venv/bin/python -m playwright install --with-deps chromium
+          mkdir -p homologation/.work/browser-home/.pki/nssdb
+          certutil -N --empty-password -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb"
+          certutil -A -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb" -n junina-homolog-ca -t "C,," -i homologation/.work/tls/ca.crt
+      - name: Start isolated services
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d --build
+      - name: Run real OIDC and API checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/oidc_tests.py
+      - name: Run browser checks
+        if: always() && !cancelled()
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/browser_tests.py
+      - name: Upload sanitized results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oidc-homolog-results
+          path: homologation/.work/*-results.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove disposable resources
+        if: always()
+        shell: bash
+        run: |
+          if test -f homologation/.work/runtime.env; then
+            python3 homologation/cleanup.py
+          fi

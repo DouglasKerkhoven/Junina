@@ -1,0 +1,12 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish curitibano.microservico.junina.csproj -c Release -o /out -p:JuninaHomologationBuild=true
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16
+USER root
+COPY ca.crt /usr/local/share/ca-certificates/junina-homolog.crt
+RUN update-ca-certificates
+WORKDIR /app
+COPY --from=build /out .
+USER app
+ENTRYPOINT ["dotnet", "curitibano.microservico.junina.dll"]
