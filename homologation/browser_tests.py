@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
+from contextlib import contextmanager
 import json
 import subprocess
 import sys
@@ -7,10 +8,23 @@ import time
 import uuid
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
-from support import API, ENV, FRONT, WORK, Results, http, launch, login, probe_token, token_claims
+from support import API, ENV, FRONT, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
 from oidc_tests import machine, compose, wait_ready
 
 results = Results("browser")
+
+@contextmanager
+def stage(name):
+    try:
+        yield
+    except Exception as exc:
+        message = str(exc).lower()
+        markers = (("execution context was destroyed", "navigation"),
+                   ("navigation", "navigation"), ("securityerror", "security"),
+                   ("strict mode violation", "strict"), ("target closed", "closed"),
+                   ("timeout", "timeout"), ("not attached", "detached"))
+        reason = next((label for match, label in markers if match in message), type(exc).__name__)
+        raise HarnessError(name + "-" + reason) from None
 
 def open_login(page, user):
     page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
@@ -123,11 +137,12 @@ def main():
         results.case("Two simultaneous user sessions", simultaneous)
 
         def pending_setup():
-            tokens = probe_token(browser)
-            token = tokens["access_token"]
-            claims = token_claims(tokens["id_token"])
+            with stage("probe"):
+                tokens = probe_token(browser)
+                token = tokens["access_token"]
+                claims = token_claims(tokens["id_token"])
             owner = hashlib.sha256((claims["iss"] + "\0" + claims["sub"]).encode()).hexdigest().upper()
-            with http() as s:
+            with stage("api-seed"), http() as s:
                 headers = {"Authorization": "Bearer " + token}
                 response = s.get(API + "/api/item", headers=headers, timeout=20)
                 response.raise_for_status()
@@ -137,13 +152,15 @@ def main():
                 response = s.post(API + "/api/vendas", headers={**headers, "Idempotency-Key": key}, json=body, timeout=20)
                 assert response.status_code == 200
                 state.update(key=key, body=body, owner=owner, item=item["id"])
-            page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            with stage("pending-page"):
+                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
             attempt = {"idempotencyKey": key, "request": body, "state": 1,
                        "createdAtUtc": "2026-01-01T00:00:00Z", "ownerIdentity": owner}
-            page.evaluate("([key,value]) => sessionStorage.setItem(key, value)",
-                          ["junina.pending-sale.v2." + owner, json.dumps(attempt)])
-            page.reload(wait_until="domcontentloaded")
-            visible(page, "button:has-text('Reenviar tentativa')")
+            with stage("pending-storage"):
+                page.evaluate("([key,value]) => sessionStorage.setItem(key, value)",
+                              ["junina.pending-sale.v2." + owner, json.dumps(attempt)])
+                page.reload(wait_until="domcontentloaded")
+                visible(page, "button:has-text('Reenviar tentativa')")
             return True
         pending = results.case("Prepare uncertain committed sale with original key", pending_setup)
 
