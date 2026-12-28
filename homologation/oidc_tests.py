@@ -3,14 +3,20 @@ import json
 import subprocess
 import time
 from playwright.sync_api import sync_playwright
-from support import API, ENV, ISSUER, WORK, Results, http, launch, probe_token, token_claims, token_header, wait_ready
+from support import API, ENV, ISSUER, WORK, HarnessError, Results, http, launch, probe_token, token_claims, token_header, wait_ready
 
 results = Results("oidc")
 COMPOSE = ["docker", "compose", "--env-file", str(WORK / "runtime.env"),
            "-p", ENV["COMPOSE_PROJECT_NAME"], "-f", str(WORK.parent / "compose.yml")]
 
 def compose(*args):
-    subprocess.run(COMPOSE + list(args), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    result = subprocess.run(COMPOSE + list(args), capture_output=True, text=True)
+    if result.returncode:
+        lower = result.stderr.lower()
+        reason = ("not-found" if "not found" in lower or "no such" in lower else
+                  "permission" if "permission denied" in lower else
+                  "unavailable" if "cannot connect" in lower else "compose-error")
+        raise HarnessError(f"{args[0]}-{args[1]}-exit-{result.returncode}-{reason}")
 
 def require(value):
     if value is None:

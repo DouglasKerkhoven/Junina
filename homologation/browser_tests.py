@@ -123,8 +123,9 @@ def main():
         results.case("Two simultaneous user sessions", simultaneous)
 
         def pending_setup():
-            token = probe_token(browser)["access_token"]
-            claims = token_claims(token)
+            tokens = probe_token(browser)
+            token = tokens["access_token"]
+            claims = token_claims(tokens["id_token"])
             owner = hashlib.sha256((claims["iss"] + "\0" + claims["sub"]).encode()).hexdigest().upper()
             with http() as s:
                 headers = {"Authorization": "Bearer " + token}
@@ -199,11 +200,12 @@ def main():
 
         def restart():
             compose("restart", "frontend")
-            time.sleep(5)
+            wait_ready()
             seen = []
             page.on("response", lambda response: seen.append(urlsplit(response.url).path))
             page.goto(FRONT + "/itens", wait_until="domcontentloaded", timeout=60000)
-            page.wait_for_url(FRONT + "/itens", timeout=60000)
+            page.wait_for_url(FRONT + "/", timeout=60000)
+            page.goto(FRONT + "/itens", wait_until="domcontentloaded")
             visible(page, "text=Homolog Milho")
             assert "/account/login" in seen
         results.case("Frontend restart requires a new local session", restart)

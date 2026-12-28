@@ -77,21 +77,19 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/browser_tests.py --smoke
-      - name: Run real OIDC and API checks
-        env:
-          HOME: ${{ github.workspace }}/homologation/.work/browser-home
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
-        run: homologation/.work/venv/bin/python homologation/oidc_tests.py
       - name: Run browser checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/browser_tests.py
+      - name: Run real OIDC and API checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/oidc_tests.py
       - name: Diagnose frontend failure without exposing logs
         if: failure()
-        shell: bash
-        run: |
-          python3 homologation/diagnose.py
+        run: python3 homologation/diagnose.py
       - name: Upload sanitized results
         if: always()
         uses: actions/upload-artifact@v4

@@ -87,6 +87,9 @@ def token_header(token):
     part = token.split(".")[0]
     return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
 
+class HarnessError(RuntimeError):
+    pass
+
 class Results:
     def __init__(self, name):
         self.name, self.rows = name, []
@@ -102,6 +105,11 @@ class Results:
             code = re.search(r"net::(ERR_[A-Z_]+)", str(exc))
             if code:
                 row["errorType"] += ":" + code.group(1)
+            if isinstance(exc, KeyError) and exc.args and exc.args[0] in (
+                "access_token", "id_token", "iss", "sub", "id", "descricao", "quantidade"):
+                row["errorType"] += ":" + exc.args[0]
+            if isinstance(exc, HarnessError):
+                row["errorType"] += ":" + str(exc)
             self.rows.append(row)
             return None
 
