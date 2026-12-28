@@ -74,6 +74,16 @@ def realm(name, env):
             client("junina-machine", env["PROBE_SECRET"], machine=True),
         ],
         "clientScopes": [{
+            "name": "profile", "protocol": "openid-connect",
+            "attributes": {"include.in.token.scope": "true"},
+            "protocolMappers": [{
+                "name": "preferred_username", "protocol": "openid-connect",
+                "protocolMapper": "oidc-usermodel-property-mapper",
+                "config": {"user.attribute": "username", "claim.name": "preferred_username",
+                           "jsonType.label": "String", "id.token.claim": "true",
+                           "access.token.claim": "true", "userinfo.token.claim": "true"}
+            }]
+        }, {
             "name": "junina-api", "protocol": "openid-connect",
             "attributes": {"include.in.token.scope": "true"},
             "protocolMappers": [{
