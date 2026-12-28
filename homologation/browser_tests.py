@@ -6,9 +6,9 @@ import subprocess
 import sys
 import time
 import uuid
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
-from support import API, ENV, FRONT, ISSUER, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
+from support import API, ENV, FRONT, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
 from oidc_tests import machine, compose, start_existing, wait_ready
 
 results = Results("browser")
@@ -45,15 +45,6 @@ def open_login(page, user):
         page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
     with stage("login-return-ready"):
         ready(page)
-
-def end_test_sso(page):
-    # Explicit provider logout is used only to select a different synthetic operator.
-    query = urlencode({"client_id": "junina-frontend",
-                       "post_logout_redirect_uri": FRONT + "/account/signed-out"})
-    page.goto(ISSUER + "/protocol/openid-connect/logout?" + query, wait_until="domcontentloaded")
-    if urlsplit(page.url).hostname == "id.junina.test":
-        page.locator("#kc-logout").click(no_wait_after=True)
-    page.wait_for_url(FRONT + "/account/signed-out", timeout=30000, wait_until="load")
 
 def reauthenticate_same_user(page, user):
     page.locator("#password").wait_for(state="visible", timeout=30000)
@@ -208,6 +199,21 @@ def main():
             return True
         pending = results.case("Prepare uncertain committed sale with original key", pending_setup)
 
+        def install_operator(user):
+            # Authenticate with the real provider in a clean context, then install only
+            # the local application cookie in the tab whose sessionStorage is under test.
+            fresh = browser.new_context()
+            try:
+                fresh_page = fresh.new_page()
+                open_login(fresh_page, user)
+                cookies = [c for c in fresh.cookies(FRONT) if c["name"].startswith(".AspNetCore.Cookies")]
+                if not cookies:
+                    raise HarnessError("local-auth-cookie-missing")
+                a.clear_cookies()
+                a.add_cookies(cookies)
+            finally:
+                fresh.close()
+
         def switch_user():
             assert pending
             other_tab = a.new_page()
@@ -227,10 +233,7 @@ def main():
                     visible(other_tab, ".alert-danger")
                 other_tab.close()
                 with stage("login-b"):
-                    end_test_sso(page)
-                    page.goto("about:blank")
-                    a.clear_cookies()
-                    open_login(page, "b")
+                    install_operator("b")
                     page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
                     ready(page)
                     expect(page.get_by_role("button", name="Confirmar Venda")).to_be_enabled(timeout=30000)
@@ -239,15 +242,13 @@ def main():
                 with stage("return-a"):
                     page.locator("form[action='/account/logout'] button").click()
                     page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
-                    end_test_sso(page)
-                    page.goto("about:blank")
-                    a.clear_cookies()
-                    open_login(page, "a")
+                    install_operator("a")
                     page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
                     ready(page)
                     visible(page, "button:has-text('Reenviar tentativa')")
             finally:
-                other_tab.close()
+                if not other_tab.is_closed():
+                    other_tab.close()
         switched = results.case("Logout across tabs and user switch preserve ownership", switch_user)
         if switched is None and results.rows[-1]["status"] == "failed":
             u = urlsplit(page.url)

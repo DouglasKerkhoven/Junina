@@ -53,8 +53,6 @@ def client(client_id, secret=None, probe=False, machine=False):
         "attributes": attributes, "optionalClientScopes": ["junina-api"],
         "defaultClientScopes": ["profile", "email", "roles"],
     }
-    if client_id == "junina-frontend":
-        attributes["post.logout.redirect.uris"] = "https://localhost:7443/account/signed-out"
     if secret:
         result["secret"] = secret
     if not machine:
