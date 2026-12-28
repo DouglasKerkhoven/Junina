@@ -14,7 +14,7 @@ results = Results("browser")
 def open_login(page, user):
     page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
     login(page, user)
-    page.wait_for_url(FRONT + "/**", timeout=60000)
+    page.wait_for_url(FRONT + "/", timeout=60000)
 
 def visible(page, selector):
     page.locator(selector).first.wait_for(state="visible", timeout=30000)
@@ -35,7 +35,7 @@ def main():
             page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
             assert urlsplit(page.url).hostname == "id.junina.test"
             login(page, "a")
-            page.wait_for_url(FRONT + "/**", timeout=60000)
+            page.wait_for_url(FRONT + "/", timeout=60000)
             cookies = a.cookies()
             auth = [c for c in cookies if c["name"].startswith(".AspNetCore.Cookies")]
             assert auth and auth[0]["secure"] and auth[0]["httpOnly"]
@@ -123,7 +123,10 @@ def main():
             assert pending
             other_tab = a.new_page()
             try:
+                saved = page.evaluate("() => Object.entries(sessionStorage)")
                 other_tab.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                other_tab.evaluate("(entries) => { for (const [key, value] of entries) sessionStorage.setItem(key, value); }", saved)
+                other_tab.reload(wait_until="domcontentloaded")
                 visible(other_tab, "button:has-text('Reenviar tentativa')")
                 page.locator("form[action='/account/logout'] button").click()
                 page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
@@ -152,7 +155,7 @@ def main():
             page.get_by_role("button", name="Reenviar tentativa").click()
             visible(page, ".alert-danger")
             page.get_by_role("link", name="Renovar sessão").click()
-            page.wait_for_url(FRONT + "/**", timeout=60000)
+            page.wait_for_url(FRONT + "/", timeout=60000)
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
             visible(page, "button:has-text('Reenviar tentativa')")
             token = machine()
@@ -173,7 +176,7 @@ def main():
             seen = []
             page.on("response", lambda response: seen.append(urlsplit(response.url).path))
             page.goto(FRONT + "/itens", wait_until="domcontentloaded", timeout=60000)
-            page.wait_for_url(FRONT + "/**", timeout=60000)
+            page.wait_for_url(FRONT + "/itens", timeout=60000)
             visible(page, "text=Homolog Milho")
             assert "/account/login" in seen
         results.case("Frontend restart requires a new local session", restart)

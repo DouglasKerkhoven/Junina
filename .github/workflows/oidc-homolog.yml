@@ -65,6 +65,8 @@ jobs:
           python3 -m venv homologation/.work/venv
           homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.32.5
           PLAYWRIGHT_BROWSERS_PATH="$PWD/homologation/.work/pw-browsers" homologation/.work/venv/bin/python -m playwright install --with-deps chromium
+          sudo install -m 0644 homologation/.work/tls/ca.crt /usr/local/share/ca-certificates/junina-homolog-runner.crt
+          sudo update-ca-certificates
           mkdir -p homologation/.work/browser-home/.pki/nssdb
           certutil -N --empty-password -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb"
           certutil -A -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb" -n junina-homolog-ca -t "C,," -i homologation/.work/tls/ca.crt
@@ -95,4 +97,8 @@ jobs:
         run: |
           if test -f homologation/.work/runtime.env; then
             python3 homologation/cleanup.py
+          fi
+          if test -f /usr/local/share/ca-certificates/junina-homolog-runner.crt; then
+            sudo rm /usr/local/share/ca-certificates/junina-homolog-runner.crt
+            sudo update-ca-certificates --fresh
           fi

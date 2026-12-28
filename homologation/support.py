@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
+import re
 import socket
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -97,7 +98,11 @@ class Results:
             return value
         except Exception as exc:
             # Exception messages can contain authorization codes or URLs.
-            self.rows.append({"scenario": name, "status": "failed", "errorType": type(exc).__name__})
+            row = {"scenario": name, "status": "failed", "errorType": type(exc).__name__}
+            code = re.search(r"net::(ERR_[A-Z_]+)", str(exc))
+            if code:
+                row["errorType"] += ":" + code.group(1)
+            self.rows.append(row)
             return None
 
     def blocked(self, name):
