@@ -76,6 +76,15 @@ Todos os valores abaixo são **hipóteses**, não medições nem compromissos co
 | Evento grande | 15–40 | 30–80 | 5.000–20.000 | 400–1.200 | 1,5–3 | 600–3.600 | 12 h: 4.800–14.400 vendas e 7.200–43.200 linhas | SSD de 512 GB–1 TB; reservar 100–250 GB utilizáveis |
 | Operação permanente (por estabelecimento) | 2–10 | 8–25 | 2.000–20.000 | 30–180 | 1,5–3 | 45–540 | 12 h: 360–2.160 vendas e 540–6.480 linhas/dia | SSD de 512 GB inicial; dimensionar retenção, XML e backup separadamente |
 
+| Cenário | Rede local sugerida para cotação | Capacidade Edge inicial para teste (hipótese) |
+|---|---|---|
+| Pequeno | Switch gerenciável gigabit; caixas cabeadas quando possível; Wi‑Fi gerenciado com cobertura do local | Sustentar pelo menos 120 vendas/hora, aproximadamente 2x o pico estimado |
+| Médio | Backbone gigabit, VLAN/SSID operacional separado e APs dimensionados para 12 caixas e público | Sustentar pelo menos 500 vendas/hora, 2x pico, com Outbox e sync ativos |
+| Grande | Backbone de 1–2,5 GbE, switches/APs gerenciados redundantes quando o evento exigir, cobertura testada com todas as caixas | Sustentar pelo menos 2.400 vendas/hora, 2x pico, durante 30 minutos |
+| Permanente | LAN cabeada para Edge/caixas fixos, Wi‑Fi gerenciado para dispositivos móveis, monitoramento do uplink local | Sustentar pelo menos 360 vendas/hora por estabelecimento, 2x pico |
+
+Esses targets de taxa derivam do limite alto de cada cenário, não de benchmark. Latência, rádio/concorrência, tamanho de request e comportamento de backup devem ser validados no local. Wi‑Fi público do evento não deve ser dependência do tráfego de caixa.
+
 **Premissas de armazenamento:** para orçamento preliminar, usar 1–4 KiB por linha comercial incluindo índices e envelopes básicos de sync/auditoria futuros, mais catálogo, WAL, logs e overhead. Isso dá ordem de grandeza de 0,2–5 MB/dia no pequeno, 1,5–30 MB/dia no médio, 7–173 MB/dia no grande e 0,5–26 MB/dia por estabelecimento permanente. XML fiscal, anexos, snapshots, retenção de anos e cópias de backup não estão incluídos e podem dominar o volume. Reservar espaço livre mínimo de 30%; medir por benchmark sintético e piloto antes de comprar. Não usar esses números como fatos sobre o banco atual.
 
 **Hardware Edge inicial sugerido (hipótese):**
@@ -205,7 +214,7 @@ Nenhum item abaixo está aprovado. Aceite é evidência futura da implementaçã
 |---|---|---|---|---|---|
 | Hierarquia | Tenant, Empresa, Estabelecimento, Evento, Edge, Caixa, Usuário | Hierarquia/separação da seção 3 | Modelo e regras de cardinalidade aprovados; casos de filiais/eventos escritos | Produto + Fiscal | PENDENTE |
 | Edge ownership | Venda e estoque localmente disponíveis | Um Edge coordenador por estabelecimento/evento | LAN e partição de Edge testadas com política explícita de estoque | Produto + TI | PENDENTE |
-| Banco Cloud | Concorrrência/HA/relatórios centrais | Comparar SQL Server e PostgreSQL pelo mesmo workload e cotação | TCO documentado, provider aprovado, RPO/RTO demonstrados | Financeiro + TI | PENDENTE |
+| Banco Cloud | Concorrência/HA/relatórios centrais | Comparar SQL Server e PostgreSQL pelo mesmo workload e cotação | TCO documentado, provider aprovado, RPO/RTO demonstrados | Financeiro + TI | PENDENTE |
 | Sizing | Pico por cenário e armazenagem | Hipóteses mensuradas em piloto sintético e evento piloto autorizado | p95/p99, CPU/RAM/disk e fila medidos contra metas | TI + Operações | PENDENTE |
 | Sem Internet | 72 h sem WAN | Edge + lease local + outbox | 72 h, reboot e sync repetida sem duplicidade/perda | Produto + Operações | PENDENTE |
 | Falha LAN | Caixa não alcança Edge | “não confirmado” até Edge ack; fallback só com quota aprovada | desconectar caixa, reconectar, repetir comando sem venda duplicada | Produto + TI | PENDENTE |
