@@ -49,7 +49,7 @@ def login(page, user):
     page.locator("#username").wait_for(state="visible", timeout=30000)
     page.locator("#username").fill("operador-" + user)
     page.locator("#password").fill(ENV["USER_" + user.upper() + "_PASSWORD"])
-    page.locator("#kc-login").click()
+    page.locator("#kc-login").click(no_wait_after=True)
 
 def probe_token(browser, user="a", realm="junina-homolog", scope="junina-api"):
     issuer = "https://id.junina.test:8443/realms/" + realm

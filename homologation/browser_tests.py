@@ -17,20 +17,33 @@ results = Results("browser")
 def stage(name):
     try:
         yield
+    except HarnessError:
+        raise
     except Exception as exc:
         message = str(exc).lower()
-        markers = (("execution context was destroyed", "navigation"),
-                   ("navigation", "navigation"), ("securityerror", "security"),
+        markers = (("interrupted by another navigation", "interrupted"),
+                   ("execution context was destroyed", "context-destroyed"),
+                   ("timeout", "timeout"), ("navigation", "navigation"), ("securityerror", "security"),
                    ("strict mode violation", "strict"), ("target closed", "closed"),
                    ("timeout", "timeout"), ("not attached", "detached"))
         reason = next((label for match, label in markers if match in message), type(exc).__name__)
         raise HarnessError(name + "-" + reason) from None
 
 def open_login(page, user):
-    page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
-    login(page, user)
-    page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
-    ready(page)
+    with stage("login-navigation"):
+        for attempt in range(3):
+            try:
+                page.goto(FRONT + "/account/login", wait_until="commit", timeout=30000)
+                break
+            except Exception as exc:
+                if attempt == 2 or "interrupted" not in str(exc).lower():
+                    raise
+                page.wait_for_timeout(500)
+    with stage("login-form"):
+        login(page, user)
+    with stage("login-return"):
+        page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+        ready(page)
 
 def ready(page):
     page.locator('main[data-interactive="true"]').wait_for(state="attached", timeout=45000)
