@@ -7,7 +7,7 @@ import sys
 import time
 import uuid
 from urllib.parse import urlsplit
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from support import API, ENV, FRONT, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
 from oidc_tests import machine, compose, start_existing, wait_ready
 
@@ -195,8 +195,9 @@ def main():
                 open_login(page, "b")
                 page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
                 ready(page)
-                visible(page, "button:has-text('Confirmar Venda')")
-                assert page.get_by_role("button", name="Reenviar tentativa").count() == 0
+                expect(page.get_by_role("button", name="Confirmar Venda")).to_be_enabled(timeout=30000)
+                if page.get_by_role("button", name="Reenviar tentativa").count() != 0:
+                    raise HarnessError("user-b-has-pending-sale")
                 page.locator("form[action='/account/logout'] button").click()
                 page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
                 a.clear_cookies()

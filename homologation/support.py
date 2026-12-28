@@ -46,10 +46,10 @@ def launch(playwright):
     return playwright.chromium.launch(args=["--host-resolver-rules=MAP id.junina.test 127.0.0.1,EXCLUDE localhost"])
 
 def login(page, user):
-    if page.locator("#username").count():
-        page.locator("#username").fill("operador-" + user)
-        page.locator("#password").fill(ENV["USER_" + user.upper() + "_PASSWORD"])
-        page.locator("#kc-login").click()
+    page.locator("#username").wait_for(state="visible", timeout=30000)
+    page.locator("#username").fill("operador-" + user)
+    page.locator("#password").fill(ENV["USER_" + user.upper() + "_PASSWORD"])
+    page.locator("#kc-login").click()
 
 def probe_token(browser, user="a", realm="junina-homolog", scope="junina-api"):
     issuer = "https://id.junina.test:8443/realms/" + realm
