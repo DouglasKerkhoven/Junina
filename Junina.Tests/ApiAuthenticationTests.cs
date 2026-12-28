@@ -74,6 +74,7 @@ public sealed class ApiAuthenticationTests
     {
         private const string Issuer = "https://issuer.test";
         private const string Audience = "junina-api";
+        private int _cleaned;
         private readonly RSA _rsa = RSA.Create(2048);
         private readonly string _directory = Directory.CreateTempSubdirectory("junina-auth-test-").FullName;
 
@@ -135,10 +136,11 @@ public sealed class ApiAuthenticationTests
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            if (disposing)
+            if (disposing && Interlocked.Exchange(ref _cleaned, 1) == 0)
             {
                 _rsa.Dispose();
-                Directory.Delete(_directory, recursive: true);
+                if (Directory.Exists(_directory))
+                    Directory.Delete(_directory, recursive: true);
             }
         }
     }
