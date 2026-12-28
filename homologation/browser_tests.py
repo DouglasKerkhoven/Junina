@@ -180,31 +180,38 @@ def main():
             assert pending
             other_tab = a.new_page()
             try:
-                saved = page.evaluate("() => Object.entries(sessionStorage)")
-                other_tab.goto(FRONT + "/vendas", wait_until="domcontentloaded")
-                other_tab.evaluate("(entries) => { for (const [key, value] of entries) sessionStorage.setItem(key, value); }", saved)
-                other_tab.reload(wait_until="domcontentloaded")
-                ready(other_tab)
-                visible(other_tab, "button:has-text('Reenviar tentativa')")
-                page.locator("form[action='/account/logout'] button").click()
-                page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
-                # An already-open circuit must not forward the removed session token.
-                other_tab.get_by_role("button", name="Reenviar tentativa").click()
-                visible(other_tab, ".alert-danger")
-                a.clear_cookies()
-                open_login(page, "b")
-                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
-                ready(page)
-                expect(page.get_by_role("button", name="Confirmar Venda")).to_be_enabled(timeout=30000)
-                if page.get_by_role("button", name="Reenviar tentativa").count() != 0:
-                    raise HarnessError("user-b-has-pending-sale")
-                page.locator("form[action='/account/logout'] button").click()
-                page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
-                a.clear_cookies()
-                open_login(page, "a")
-                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
-                ready(page)
-                visible(page, "button:has-text('Reenviar tentativa')")
+                with stage("duplicate-tab"):
+                    saved = page.evaluate("() => Object.entries(sessionStorage)")
+                    other_tab.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                    other_tab.evaluate("(entries) => { for (const [key, value] of entries) sessionStorage.setItem(key, value); }", saved)
+                    other_tab.reload(wait_until="domcontentloaded")
+                    ready(other_tab)
+                    visible(other_tab, "button:has-text('Reenviar tentativa')")
+                with stage("logout-a"):
+                    page.locator("form[action='/account/logout'] button").click()
+                    page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
+                with stage("stale-circuit"):
+                    other_tab.get_by_role("button", name="Reenviar tentativa").click()
+                    visible(other_tab, ".alert-danger")
+                other_tab.close()
+                with stage("login-b"):
+                    page.goto("about:blank")
+                    a.clear_cookies()
+                    open_login(page, "b")
+                    page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                    ready(page)
+                    expect(page.get_by_role("button", name="Confirmar Venda")).to_be_enabled(timeout=30000)
+                    if page.get_by_role("button", name="Reenviar tentativa").count() != 0:
+                        raise HarnessError("user-b-has-pending-sale")
+                with stage("return-a"):
+                    page.locator("form[action='/account/logout'] button").click()
+                    page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
+                    page.goto("about:blank")
+                    a.clear_cookies()
+                    open_login(page, "a")
+                    page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                    ready(page)
+                    visible(page, "button:has-text('Reenviar tentativa')")
             finally:
                 other_tab.close()
         results.case("Logout across tabs and user switch preserve ownership", switch_user)
