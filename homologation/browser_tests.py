@@ -6,9 +6,9 @@ import subprocess
 import sys
 import time
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from playwright.sync_api import expect, sync_playwright
-from support import API, ENV, FRONT, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
+from support import API, ENV, FRONT, ISSUER, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
 from oidc_tests import machine, compose, start_existing, wait_ready
 
 results = Results("browser")
@@ -45,6 +45,22 @@ def open_login(page, user):
         page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
     with stage("login-return-ready"):
         ready(page)
+
+def end_test_sso(page):
+    # Explicit provider logout is used only to select a different synthetic operator.
+    query = urlencode({"client_id": "junina-frontend",
+                       "post_logout_redirect_uri": FRONT + "/account/signed-out"})
+    page.goto(ISSUER + "/protocol/openid-connect/logout?" + query, wait_until="domcontentloaded")
+    if urlsplit(page.url).hostname == "id.junina.test":
+        page.locator("#kc-logout").click(no_wait_after=True)
+    page.wait_for_url(FRONT + "/account/signed-out", timeout=30000, wait_until="load")
+
+def reauthenticate_same_user(page, user):
+    page.locator("#password").wait_for(state="visible", timeout=30000)
+    if page.locator("#username").is_visible():
+        page.locator("#username").fill("operador-" + user)
+    page.locator("#password").fill(ENV["USER_" + user.upper() + "_PASSWORD"])
+    page.locator("#kc-login").click(no_wait_after=True)
 
 def ready(page):
     page.locator('main[data-interactive="true"]').wait_for(state="attached", timeout=45000)
@@ -87,7 +103,7 @@ def main():
         def login_a():
             page.goto(FRONT + "/account/login", wait_until="domcontentloaded")
             assert urlsplit(page.url).hostname == "id.junina.test"
-            login(page, "a")
+            reauthenticate_same_user(page, "a")
             page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
             ready(page)
             cookies = a.cookies()
@@ -211,6 +227,7 @@ def main():
                     visible(other_tab, ".alert-danger")
                 other_tab.close()
                 with stage("login-b"):
+                    end_test_sso(page)
                     page.goto("about:blank")
                     a.clear_cookies()
                     open_login(page, "b")
@@ -222,6 +239,7 @@ def main():
                 with stage("return-a"):
                     page.locator("form[action='/account/logout'] button").click()
                     page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
+                    end_test_sso(page)
                     page.goto("about:blank")
                     a.clear_cookies()
                     open_login(page, "a")
