@@ -261,27 +261,31 @@ def main():
 
         def expire_reauthenticate():
             assert pending
-            # The homolog frontend token lasts 90 seconds and its cache expires 30 seconds earlier.
+            # The homolog frontend token lasts 90 seconds and the cache expires 30 seconds earlier.
             time.sleep(65)
-            page.get_by_role("button", name="Reenviar tentativa").click()
-            visible(page, ".alert-danger")
-            page.get_by_role("link", name="Renovar sessão").click(no_wait_after=True)
-            login(page, "a")
-            page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
-            ready(page)
-            page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
-            ready(page)
-            visible(page, "button:has-text('Reenviar tentativa')")
-            token = machine()
-            with http() as s:
-                headers = {"Authorization": "Bearer " + token}
-                before = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
-                stock_before = s.get(API + "/api/item/id/" + str(state["item"]), headers=headers, timeout=20).json()
+            with stage("expired-request"):
                 page.get_by_role("button", name="Reenviar tentativa").click()
-                visible(page, "text=A venda foi registrada com sucesso")
-                after = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
-                stock_after = s.get(API + "/api/item/id/" + str(state["item"]), headers=headers, timeout=20).json()
-                assert len(before) == len(after) and stock_before["quantidade"] == stock_after["quantidade"]
+                visible(page, ".alert-danger")
+            with stage("renew-login"):
+                page.get_by_role("link", name="Renovar sessão").click(no_wait_after=True)
+                reauthenticate_same_user(page, "a")
+                page.wait_for_url(FRONT + "/", wait_until="load", timeout=60000)
+                ready(page)
+            with stage("reload-pending"):
+                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                ready(page)
+                visible(page, "button:has-text('Reenviar tentativa')")
+            with stage("replay-check"):
+                token = machine()
+                with http() as s:
+                    headers = {"Authorization": "Bearer " + token}
+                    before = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
+                    stock_before = s.get(API + "/api/item/id/" + str(state["item"]), headers=headers, timeout=20).json()
+                    page.get_by_role("button", name="Reenviar tentativa").click()
+                    visible(page, "text=A venda foi registrada com sucesso")
+                    after = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
+                    stock_after = s.get(API + "/api/item/id/" + str(state["item"]), headers=headers, timeout=20).json()
+                    assert len(before) == len(after) and stock_before["quantidade"] == stock_after["quantidade"]
         results.case("Expiration, reauthentication and idempotent pending replay", expire_reauthenticate)
 
         def restart():
