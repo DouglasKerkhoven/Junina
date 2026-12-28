@@ -4,6 +4,7 @@ using curitibano.microservico.junina.Infra;
 using curitibano.microservico.junina.Infra.Repository;
 
 using Microsoft.EntityFrameworkCore;
+using curitibano.microservico.junina.Security;
 namespace curitibano.microservico.junina
 {
     public class Program
@@ -12,6 +13,7 @@ namespace curitibano.microservico.junina
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            builder.Services.AddApiSecurity(builder.Configuration, builder.Environment);
             builder.Services.AddSignalR();
             // Add services to the container.
 
@@ -44,6 +46,7 @@ namespace curitibano.microservico.junina
 
             app.UseHttpsRedirection();
 
+            app.UseAuthentication();
             app.UseAuthorization();
 
 

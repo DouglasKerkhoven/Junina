@@ -1,0 +1,145 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using curitibano.microservico.junina.Infra;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+using Xunit;
+
+namespace curitibano.microservico.junina.Tests;
+
+public sealed class ApiAuthenticationTests
+{
+    [Theory]
+    [InlineData("GET", "/api/item")]
+    [InlineData("GET", "/api/item/id/1")]
+    [InlineData("POST", "/api/item")]
+    [InlineData("PATCH", "/api/item/id/1")]
+    [InlineData("DELETE", "/api/item/id/1")]
+    [InlineData("PATCH", "/api/item/baixa")]
+    [InlineData("POST", "/api/vendas")]
+    [InlineData("GET", "/api/vendas")]
+    [InlineData("GET", "/api/vendas/inicio/2025-01-01/fim/2025-01-31")]
+    public async Task AllControllerRoutesRequireAuthentication(string method, string path)
+    {
+        using var factory = new AuthFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains(response.Headers.WwwAuthenticate, h => h.Scheme == "Bearer");
+    }
+
+    [Theory]
+    [InlineData("signature")]
+    [InlineData("issuer")]
+    [InlineData("audience")]
+    [InlineData("expired")]
+    [InlineData("malformed")]
+    public async Task InvalidTokensAreRejected(string failure)
+    {
+        using var factory = new AuthFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.Token(failure));
+        using var response = await client.GetAsync("/api/item");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ValidSignedTokenCanAccessApi()
+    {
+        using var factory = new AuthFactory();
+        using var client = factory.CreateClient();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<JuninaDbContext>();
+            await db.Database.EnsureCreatedAsync();
+        }
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.Token());
+        using var response = await client.GetAsync("/api/item");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private sealed class AuthFactory : WebApplicationFactory<Program>
+    {
+        private const string Issuer = "https://issuer.test";
+        private const string Audience = "junina-api";
+        private readonly RSA _rsa = RSA.Create(2048);
+        private readonly string _directory = Directory.CreateTempSubdirectory("junina-auth-test-").FullName;
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureTestServices(services =>
+            {
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                {
+                    options.Authority = null;
+                    options.MetadataAddress = null;
+                    options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
+                        new OpenIdConnectConfiguration { Issuer = Issuer });
+                    options.Events = new JwtBearerEvents();
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidIssuer = Issuer,
+                        ValidateAudience = true,
+                        ValidAudience = Audience,
+                        ValidateLifetime = true,
+                        RequireExpirationTime = true,
+                        ValidateIssuerSigningKey = true,
+                        IssuerSigningKey = new RsaSecurityKey(_rsa),
+                        RequireSignedTokens = true,
+                        ClockSkew = TimeSpan.Zero
+                    };
+                });
+
+                services.RemoveAll<DbContextOptions<JuninaDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<JuninaDbContext>>();
+                var cs = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                {
+                    DataSource = Path.Combine(_directory, "test.db"),
+                    ForeignKeys = true,
+                    Pooling = false
+                }.ToString();
+                services.AddDbContext<JuninaDbContext>(options => options.UseSqlite(cs));
+            });
+        }
+
+        public string Token(string? failure = null)
+        {
+            if (failure == "malformed") return "invalid-token";
+            using var otherKey = RSA.Create(2048);
+            var key = new RsaSecurityKey(failure == "signature" ? otherKey : _rsa);
+            var now = DateTime.UtcNow;
+            var token = new JwtSecurityToken(
+                issuer: failure == "issuer" ? "https://other.test" : Issuer,
+                audience: failure == "audience" ? "other-api" : Audience,
+                claims: new[] { new Claim("sub", "test-user") },
+                notBefore: now.AddMinutes(-10),
+                expires: failure == "expired" ? now.AddMinutes(-2) : now.AddMinutes(5),
+                signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
+            {
+                _rsa.Dispose();
+                Directory.Delete(_directory, recursive: true);
+            }
+        }
+    }
+}
