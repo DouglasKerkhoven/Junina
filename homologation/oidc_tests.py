@@ -139,3 +139,13 @@ if __name__ == "__main__":
     except Exception as exc:
         results.rows.append({"scenario": "OIDC harness", "status": "failed", "errorType": type(exc).__name__})
         raise SystemExit(results.finish())
+
+def start_existing(service):
+    # Compose start may also restart the one-shot seed dependency. Start only this container.
+    result = subprocess.run(COMPOSE + ["ps", "--all", "--quiet", service], capture_output=True, text=True, check=True)
+    container = result.stdout.strip()
+    if not container or any(c not in "0123456789abcdef" for c in container):
+        raise HarnessError("container-id-unavailable")
+    result = subprocess.run(["docker", "start", container], capture_output=True, text=True)
+    if result.returncode:
+        raise HarnessError("container-start-failed")

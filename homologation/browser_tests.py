@@ -9,7 +9,7 @@ import uuid
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 from support import API, ENV, FRONT, WORK, HarnessError, Results, http, launch, login, probe_token, token_claims
-from oidc_tests import machine, compose, wait_ready
+from oidc_tests import machine, compose, start_existing, wait_ready
 
 results = Results("browser")
 
@@ -228,6 +228,11 @@ def main():
         results.case("Frontend restart requires a new local session", restart)
 
         def api_outage():
+            page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            row = page.locator("tr").filter(has_text=description)
+            row.locator("input[type=number]").fill("1")
+            row.locator("input[type=number]").blur()
+            page.locator("#formaPagamento").select_option("2")
             compose("stop", "api")
             try:
                 with http() as s:
@@ -236,9 +241,14 @@ def main():
                         raise AssertionError("API unexpectedly reachable")
                     except __import__("requests").ConnectionError:
                         pass
+                page.get_by_role("button", name="Confirmar Venda").click()
+                visible(page, "button:has-text('Reenviar tentativa')")
+                assert page.get_by_text("A venda foi registrada com sucesso").count() == 0
             finally:
-                compose("start", "api")
+                start_existing("api")
                 wait_ready()
+            page.get_by_role("button", name="Reenviar tentativa").click()
+            visible(page, "text=A venda foi registrada com sucesso")
         results.case("Temporary API outage and recovery", api_outage)
 
         def provider_outage():
@@ -253,7 +263,7 @@ def main():
                 assert not any(c["name"].startswith(".AspNetCore.Cookies") for c in fresh.cookies())
             finally:
                 fresh.close()
-                compose("start", "keycloak")
+                start_existing("keycloak")
                 wait_ready()
         results.case("Provider outage cannot create an authenticated session", provider_outage)
         a.close()
