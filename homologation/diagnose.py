@@ -24,3 +24,10 @@ categories = {
 }
 print("Frontend exception types:", ", ".join(types) or "none")
 print("Frontend diagnostic categories:", ", ".join(k for k, v in categories.items() if re.search(v, text, re.I)) or "none")
+
+codes = ("invalid_client", "invalid_request", "invalid_scope", "invalid_grant", "unauthorized_client",
+         "invalid_redirect_uri", "invalid_request_uri", "server_error", "temporarily_unavailable",
+         "unsupported_response_type", "access_denied", "invalid_client_credentials")
+print("OIDC error codes:", ", ".join(c for c in codes if c in text.lower()) or "none")
+print("HTTP failure statuses:", ", ".join(str(n) for n in (400, 401, 403, 404, 500, 503)
+      if re.search(r"(?<![0-9])" + str(n) + r"(?![0-9])", text)) or "none")
