@@ -31,6 +31,9 @@ def open_login(page, user):
     login(page, user)
     page.wait_for_url(FRONT + "/", timeout=60000)
 
+def ready(page):
+    page.locator('main[data-interactive="true"]').wait_for(state="attached", timeout=45000)
+
 def visible(page, selector):
     page.locator(selector).first.wait_for(state="visible", timeout=30000)
 
@@ -91,6 +94,7 @@ def main():
 
         def items():
             page.goto(FRONT + "/itens", wait_until="domcontentloaded")
+            ready(page)
             visible(page, "text=Homolog Milho")
         results.case("Authenticated items page", items)
         description = "Homolog Browser " + uuid.uuid4().hex[:10]
@@ -105,6 +109,7 @@ def main():
 
         def sale():
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            ready(page)
             row = page.locator("tr").filter(has_text=description)
             row.locator("input[type=number]").fill("2")
             row.locator("input[type=number]").blur()
@@ -115,6 +120,7 @@ def main():
 
         def report():
             page.goto(FRONT + "/relatorio-vendas", wait_until="domcontentloaded")
+            ready(page)
             visible(page, "text=" + description)
         results.case("Sales report through frontend", report)
 
@@ -152,14 +158,20 @@ def main():
                 response = s.post(API + "/api/vendas", headers={**headers, "Idempotency-Key": key}, json=body, timeout=20)
                 assert response.status_code == 200
                 state.update(key=key, body=body, owner=owner, item=item["id"])
-            with stage("pending-page"):
-                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
             attempt = {"idempotencyKey": key, "request": body, "state": 1,
                        "createdAtUtc": "2026-01-01T00:00:00Z", "ownerIdentity": owner}
+            payload = json.dumps(["junina.pending-sale.v2." + owner, json.dumps(attempt)])
+            script = ("(() => { if (location.origin !== " + json.dumps(FRONT) + ") return; "
+                      "if (sessionStorage.getItem('__homolog_seeded')) return; "
+                      "const [key,value] = " + payload + "; "
+                      "sessionStorage.setItem(key,value); sessionStorage.setItem('__homolog_seeded','1'); })();")
+            page.add_init_script(script=script)
             with stage("pending-storage"):
-                page.evaluate("([key,value]) => sessionStorage.setItem(key, value)",
-                              ["junina.pending-sale.v2." + owner, json.dumps(attempt)])
+                page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                ready(page)
+                visible(page, "button:has-text('Reenviar tentativa')")
                 page.reload(wait_until="domcontentloaded")
+                ready(page)
                 visible(page, "button:has-text('Reenviar tentativa')")
             return True
         pending = results.case("Prepare uncertain committed sale with original key", pending_setup)
@@ -172,6 +184,7 @@ def main():
                 other_tab.goto(FRONT + "/vendas", wait_until="domcontentloaded")
                 other_tab.evaluate("(entries) => { for (const [key, value] of entries) sessionStorage.setItem(key, value); }", saved)
                 other_tab.reload(wait_until="domcontentloaded")
+                ready(other_tab)
                 visible(other_tab, "button:has-text('Reenviar tentativa')")
                 page.locator("form[action='/account/logout'] button").click()
                 page.wait_for_url(FRONT + "/account/signed-out", timeout=30000)
@@ -181,6 +194,7 @@ def main():
                 a.clear_cookies()
                 open_login(page, "b")
                 page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                ready(page)
                 visible(page, "button:has-text('Confirmar Venda')")
                 assert page.get_by_role("button", name="Reenviar tentativa").count() == 0
                 page.locator("form[action='/account/logout'] button").click()
@@ -188,6 +202,7 @@ def main():
                 a.clear_cookies()
                 open_login(page, "a")
                 page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+                ready(page)
                 visible(page, "button:has-text('Reenviar tentativa')")
             finally:
                 other_tab.close()
@@ -202,6 +217,7 @@ def main():
             page.get_by_role("link", name="Renovar sessão").click()
             page.wait_for_url(FRONT + "/", timeout=60000)
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            ready(page)
             visible(page, "button:has-text('Reenviar tentativa')")
             token = machine()
             with http() as s:
@@ -223,12 +239,14 @@ def main():
             page.goto(FRONT + "/itens", wait_until="domcontentloaded", timeout=60000)
             page.wait_for_url(FRONT + "/", timeout=60000)
             page.goto(FRONT + "/itens", wait_until="domcontentloaded")
+            ready(page)
             visible(page, "text=Homolog Milho")
             assert "/account/login" in seen
         results.case("Frontend restart requires a new local session", restart)
 
         def api_outage():
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
+            ready(page)
             row = page.locator("tr").filter(has_text=description)
             row.locator("input[type=number]").fill("1")
             row.locator("input[type=number]").blur()
