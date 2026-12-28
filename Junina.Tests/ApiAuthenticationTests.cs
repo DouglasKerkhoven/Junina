@@ -46,6 +46,7 @@ public sealed class ApiAuthenticationTests
     [InlineData("audience")]
     [InlineData("expired")]
     [InlineData("malformed")]
+    [InlineData("id-token")]
     public async Task InvalidTokensAreRejected(string failure)
     {
         using var factory = new AuthFactory();
@@ -101,6 +102,7 @@ public sealed class ApiAuthenticationTests
                         ValidateIssuerSigningKey = true,
                         IssuerSigningKey = new RsaSecurityKey(_rsa),
                         RequireSignedTokens = true,
+                        ValidTypes = new[] { "at+jwt", "application/at+jwt" },
                         ClockSkew = TimeSpan.Zero
                     };
                 });
@@ -130,6 +132,7 @@ public sealed class ApiAuthenticationTests
                 notBefore: now.AddMinutes(-10),
                 expires: failure == "expired" ? now.AddMinutes(-2) : now.AddMinutes(5),
                 signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
+            token.Header["typ"] = failure == "id-token" ? "JWT" : "at+jwt";
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
 

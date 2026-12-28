@@ -9,6 +9,9 @@ namespace curitibano.microservico.junina
 {
     public class Program
     {
+        public static string ConnectionString(IConfiguration configuration) =>
+            configuration.GetConnectionString("Junina") ?? "Data Source=itens.db";
+
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
@@ -22,7 +25,7 @@ namespace curitibano.microservico.junina
 
 
             builder.Services.AddDbContext<JuninaDbContext>(options =>
-            options.UseSqlite("Data Source=itens.db"));
+            options.UseSqlite(ConnectionString(builder.Configuration)));
 
             builder.Services.AddScoped<ItemRepository>();
             builder.Services.AddScoped<VendaRepository>();

@@ -42,6 +42,7 @@ public static class ApiSecurity
                     RequireExpirationTime = true,
                     ValidateIssuerSigningKey = true,
                     RequireSignedTokens = true,
+                    ValidTypes = new[] { "at+jwt", "application/at+jwt" },
                     ClockSkew = TimeSpan.FromSeconds(30)
                 };
                 if (string.IsNullOrWhiteSpace(authority))
