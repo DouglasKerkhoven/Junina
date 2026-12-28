@@ -54,7 +54,7 @@ jobs:
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
 
       - name: List EF migrations
-        run: dotnet ef migrations list --project curitibano.microservico.junina.csproj
+        run: dotnet ef migrations list --no-connect --project curitibano.microservico.junina.csproj
 
       - name: Generate EF migration script
         run: dotnet ef migrations script --project curitibano.microservico.junina.csproj --output "$RUNNER_TEMP/junina-migrations.sql"
