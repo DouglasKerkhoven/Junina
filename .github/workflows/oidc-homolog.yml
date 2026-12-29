@@ -7,6 +7,7 @@ on:
       - feature/fase-00-baseline
     paths:
       - "homologation/**"
+      - "docs/operations/FASE_02_01_H_HOMOLOGACAO_OIDC.md"
       - ".github/workflows/oidc-homolog.yml"
       - "Security/**"
       - "Program.cs"

@@ -57,3 +57,9 @@ Os checkouts de validação usam seleção de fontes e excluem bancos. O CI comu
 A dependência transitiva Microsoft.Bcl.Cryptography foi fixada em 10.0.16 em ambos os projetos para corrigir o [advisory GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg). A execução acima passou sem o aviso NU1903 dessa dependência.
 
 O workflow também executa audit_logs.py para procurar JWTs, códigos de autorização, chaves privadas e segredos gerados nos logs dos containers descartáveis. O script informa apenas o resultado de cada categoria. A verificação não cobre logs de infraestrutura externos ao ambiente de homologação. Consultar o run do commit atual para confirmar o resultado desse controle adicional.
+
+## Validação do controle de logs
+
+A [homologação 52522538663](https://github.com/DouglasKerkhoven/Junina/actions/runs/52522538663) no commit 32c0df62fe7fe1673b69a08662e3ca3402b8156d aprovou 14 cenários de navegador e 15 de integração OIDC. A auditoria dos logs dos containers passou nas quatro categorias. A publicação dos resultados sanitizados e a limpeza também passaram.
+
+O [CI backend](https://github.com/DouglasKerkhoven/Junina/actions/runs/52522541750) e o [CI frontend](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/52522460236) concluíram com sucesso. O commit documental seguinte mantém o código homologado e deve ter seus próprios resultados conferidos.
