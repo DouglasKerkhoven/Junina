@@ -39,3 +39,21 @@ Os resultados sanitizados são gravados em arquivos JSON de status em .work e pu
 Logout encerra a sessão local. O SSO do Keycloak pode continuar ativo. Um token já emitido pode continuar válido até expirar, inclusive quando o provedor está indisponível. O cache de metadados da API pode aceitar tokens já conhecidos durante uma interrupção. Uma instância fria precisa obter as chaves confiáveis. Sessões em memória são locais ao processo. Autorização por tenant, revogação distribuída, refresh automático e alta disponibilidade permanecem fora do escopo.
 
 A listagem de migrations no CI usa `--no-connect`. Nenhuma migration é aplicada a banco operacional. A aprovação integral depende de execução real dos testes de homologação e revisão das evidências.
+
+## Evidências da homologação
+
+A [execução 52386891553](https://github.com/DouglasKerkhoven/Junina/actions/runs/52386891553), no backend 7e90af7595a8f33f642298b406126ce83172afca, concluiu com sucesso. O frontend fixado foi a5623aa20a2580083d4ecf9a531df06f123275d0. Foram aprovados 15 cenários de integração OIDC e 14 cenários agrupados de navegador, com zero falhas ou não executados. O smoke de login aprovou mais dois checks repetidos no conjunto de navegador. A limpeza do projeto Compose e dos volumes descartáveis terminou com sucesso.
+
+O [CI backend](https://github.com/DouglasKerkhoven/Junina/actions/runs/52386891555) aprovou 67 testes e o [CI frontend](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/52380993485) aprovou 39 testes. O CI backend executa restore, build Release, testes, listagem de migrations sem conexão e geração e validação do script SQL.
+
+A integração cobriu descoberta e JWKS, PKCE, ausência de token e de escopo, access token válido, ID token com audiência da API, emissor e audiência incorretos, assinatura adulterada, formato inválido, rotação de chave, cache quente e frio durante indisponibilidade e expiração. O navegador cobriu redirecionamento, callback e cookie seguro, páginas, cadastro, venda e relatório, armazenamento sem JWT, sessões simultâneas, pendência, logout local em outra aba, troca de identidade, expiração e reenvio sem duplicação, reinício e indisponibilidade da API e do provedor.
+
+A troca de operador autentica usuários reais de homologação em contextos novos e transfere somente o cookie local para a aba testada. Isso valida a identidade e o sessionStorage da mesma aba. O logout global SSO não foi homologado.
+
+## Segurança operacional dos pipelines
+
+Os checkouts de validação usam seleção de fontes e excluem bancos. O CI comum usa conexão SQLite em memória para comandos que possam criar o contexto e impede a cópia de itens.db. A homologação cria seu próprio banco no volume descartável. Não há migrations automáticas. A CA temporária é instalada no runner efêmero e removida na limpeza, além da base NSS isolada.
+
+A dependência transitiva Microsoft.Bcl.Cryptography foi fixada em 10.0.16 em ambos os projetos para corrigir o [advisory GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg). A execução acima passou sem o aviso NU1903 dessa dependência.
+
+O workflow também executa audit_logs.py para procurar JWTs, códigos de autorização, chaves privadas e segredos gerados nos logs dos containers descartáveis. O script informa apenas o resultado de cada categoria. A verificação não cobre logs de infraestrutura externos ao ambiente de homologação. Consultar o run do commit atual para confirmar o resultado desse controle adicional.

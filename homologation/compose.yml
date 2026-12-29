@@ -42,6 +42,7 @@ services:
       Authentication__Audience: junina-api
       ConnectionStrings__Junina: Data Source=/data/junina-homolog.db;Foreign Keys=True
       Logging__LogLevel__Microsoft.AspNetCore.Authentication: Warning
+      Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics: Warning
     ports:
       - "127.0.0.1:7444:7444"
     volumes:
@@ -68,6 +69,7 @@ services:
       Authentication__ApiScope: junina-api
       URL_JUNINA_API: https://api:7444/
       Logging__LogLevel__Microsoft.AspNetCore.Authentication: Warning
+      Logging__LogLevel__Microsoft.AspNetCore.Hosting.Diagnostics: Warning
     ports:
       - "127.0.0.1:7443:7443"
     volumes:

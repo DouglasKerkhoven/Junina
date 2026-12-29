@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: a5623aa20a2580083d4ecf9a531df06f123275d0
+          ref: 45cfccc97860cf6619113e07683ad973b35fd6d4
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -87,6 +87,8 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/oidc_tests.py
+      - name: Audit disposable service logs for secrets
+        run: python3 homologation/audit_logs.py
       - name: Diagnose frontend failure without exposing logs
         if: failure()
         run: python3 homologation/diagnose.py

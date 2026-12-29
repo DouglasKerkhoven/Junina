@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  JuninaHomologationBuild: "true"
+  ConnectionStrings__Junina: "Data Source=:memory:;Foreign Keys=True"
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
@@ -25,6 +29,26 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /*.sln
+            /*.props
+            /*.targets
+            /appsettings*.json
+            /Application/
+            /Controllers/
+            /Domain/
+            /Infra/
+            /Migrations/
+            /Security/
+            /Junina.Tests/
+            /Junina.DatabaseTools/
+            !*.db
+            !*.db-*
+            !*.sqlite*
+            !*.sqlite3*
 
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v6
