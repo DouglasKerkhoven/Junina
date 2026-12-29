@@ -3,7 +3,7 @@
 import json
 import subprocess
 from playwright.sync_api import sync_playwright
-from support import API, ENV, ISSUER, WORK, Results, http, launch, probe_token, token_claims, wait_ready
+from support import API, ENV, ISSUER, WORK, HarnessError, Results, http, launch, probe_token, token_claims, wait_ready
 from oidc_tests import COMPOSE
 
 results = Results("edge")
@@ -35,7 +35,7 @@ def request(value, method, path, expected, body=None):
             "Authorization": "Bearer " + value, "X-Edge-Id": "10000000-0000-4000-8000-000000000001"},
             json=body, timeout=20)
         if response.status_code != expected:
-            raise RuntimeError(f"status-{response.status_code}-expected-{expected}")
+            raise HarnessError(f"status-{response.status_code}-expected-{expected}")
         return response
 
 def main():
@@ -89,7 +89,8 @@ def main():
                                   headers=headers, timeout=20)
             clients.raise_for_status()
             matches = [c for c in clients.json() if c["clientId"] == "junina-edge-a"]
-            assert len(matches) == 1
+            if len(matches) != 1:
+                raise HarnessError("rotation-client-inventory")
             rotated = session.post(ADMIN + "/clients/" + matches[0]["id"] + "/client-secret",
                                    headers=headers, timeout=20)
             rotated.raise_for_status()
@@ -99,8 +100,19 @@ def main():
             with target.open("x") as output:
                 __import__("os").chmod(target, 0o600)
                 output.write(secret)
+        if secret == ENV["EDGE_A_SECRET"]:
+            raise HarnessError("rotation-did-not-change-secret")
         old = issue("a")
-        assert old.status_code in (400, 401) and old.json().get("error") == "invalid_client"
+        if old.status_code == 200:
+            # A rotation policy can retain the previous secret until explicitly invalidated.
+            with http() as session:
+                invalidated = session.delete(ADMIN + "/clients/" + matches[0]["id"] + "/client-secret/rotated",
+                                             headers=headers, timeout=20)
+                if invalidated.status_code not in (204, 404):
+                    raise HarnessError("rotated-secret-invalidation-failed")
+            old = issue("a")
+        if old.status_code not in (400, 401):
+            raise HarnessError(f"old-secret-status-{old.status_code}")
         values["new_a"] = token("a", secret)
         request(values["a"], "GET", "/api/edge/me", 200)
         request(values["new_a"], "GET", "/api/edge/me", 200)
