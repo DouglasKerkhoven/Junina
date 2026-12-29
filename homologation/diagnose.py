@@ -67,3 +67,23 @@ for label, url in (("issuer", "https://id.junina.test:8443/realms/junina-homolog
               "verify-code:", getattr(reason, "verify_code", None))
     except Exception as exc:
         print(label, "probe exception:", type(exc).__name__)
+
+# Report only recognized technical categories from the Keycloak startup error.
+logs = subprocess.run(["docker", "compose", "--env-file", str(env), "-p", project,
+                       "-f", str(home / "compose.yml"), "logs", "--no-color", "keycloak"],
+                      capture_output=True, text=True).stdout
+categories = {
+    "realm-import": r"(?i)failed to (?:import|read|load).*realm|error.*import.*realm",
+    "json": r"(?i)unrecognized field|cannot deserialize|jsonparseexception|jsonmappingexception",
+    "constraint": r"(?i)constraintviolation|duplicate key|unique constraint|duplicate entry",
+    "database": r"(?i)database is|jdbc|liquibase|h2database|sqlsyntax|sqlstate",
+    "permission": r"(?i)permission denied|accessdenied|read-only file",
+    "certificate": r"(?i)certificate|keystore|sslhandshake|private key",
+    "configuration": r"(?i)unknown option|invalid option|configuration error|failed to configure",
+    "uuid": r"(?i)invalid uuid|illegalargumentexception|invalid.*id",
+    "memory": r"(?i)outofmemory|killed|memory limit",
+}
+for name, pattern in categories.items():
+    print("keycloak startup category", name, bool(re.search(pattern, logs)))
+types = sorted(set(re.findall(r"\b[A-Za-z][A-Za-z0-9]*(?:Exception|Error)\b", logs)))
+print("keycloak technical types:", ", ".join(types) or "none")
