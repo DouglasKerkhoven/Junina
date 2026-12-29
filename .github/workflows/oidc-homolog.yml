@@ -82,16 +82,16 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/browser_tests.py --smoke
-      - name: Run browser checks
-        env:
-          HOME: ${{ github.workspace }}/homologation/.work/browser-home
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
-        run: homologation/.work/venv/bin/python homologation/browser_tests.py
       - name: Run real authorization checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/authorization_tests.py
+      - name: Run browser checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/browser_tests.py
       - name: Run real OIDC and API checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home

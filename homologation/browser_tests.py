@@ -118,7 +118,14 @@ def main():
         def items():
             page.goto(FRONT + "/itens", wait_until="domcontentloaded")
             ready(page)
-            visible(page, "text=Homolog Milho")
+            try:
+                visible(page, "text=Homolog Milho")
+            except Exception:
+                content = page.locator("body").inner_text()
+                markers = ("Você não tem permissão para acessar esta página.", "Sua sessão expirou.",
+                           "Não foi possível consultar suas permissões.", "Estoque da Festa Junina")
+                print("items page markers:", ", ".join(str(i) for i, marker in enumerate(markers) if marker in content) or "none")
+                raise
         results.case("Authenticated items page", items)
         description = "Homolog Browser " + uuid.uuid4().hex[:10]
         def create():
