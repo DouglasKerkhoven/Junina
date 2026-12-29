@@ -94,7 +94,7 @@ def realm(name, env):
             }]
         }],
         "users": [{
-            "id": f"00000000-0000-4000-8000-00000000000{index}",
+            "id": f"00000000-0000-4000-8000-{index:012d}",
             "username": "operador-" + letter, "enabled": True, "emailVerified": True,
             "email": "operador-" + letter + "@example.test", "firstName": "Operador", "lastName": letter.upper(),
             "credentials": [{"type": "password", "value": env["USER_" + letter.upper() + "_PASSWORD"], "temporary": False}]
