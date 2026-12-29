@@ -189,9 +189,11 @@ def main():
         try:
             os.chmod(secret_file, 0o600)
             secret_file.write_text("invalid-disposable-credential")
+            os.chmod(secret_file, 0o444)
             results.case("Explicit device denial is not treated as disconnection", lambda: sync(403))
             results.case("Device denial invalidates session", lambda: request("GET", EDGE + "/lab/identity", 401, session_id=active))
         finally:
+            os.chmod(secret_file, 0o600)
             secret_file.write_text(secret)
             os.chmod(secret_file, 0o444)
         results.case("Device reauthentication restores trust", sync)
