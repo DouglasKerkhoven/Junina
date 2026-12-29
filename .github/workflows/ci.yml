@@ -45,6 +45,9 @@ jobs:
             /Security/
             /Junina.Tests/
             /Junina.DatabaseTools/
+            /Junina.OfflineSecurity/
+            /Junina.OfflineCloud/
+            /Junina.OfflineEdge/
             !*.db
             !*.db-*
             !*.sqlite*

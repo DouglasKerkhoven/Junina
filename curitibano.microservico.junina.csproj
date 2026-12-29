@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Junina.OfflineSecurity/**;Junina.OfflineCloud/**;Junina.OfflineEdge/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
