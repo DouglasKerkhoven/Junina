@@ -112,7 +112,7 @@ jobs:
           docker compose --env-file homologation/.work/runtime.env
           -f homologation/compose.yml -f homologation/.work/grants.yml
           -f homologation/compose.offline.yml -f homologation/.work/offline-grants.yml
-          up -d --build --no-deps offline-cloud offline-edge
+          up -d --build --no-deps offline-cloud offline-edge offline-relay
       - name: Verify real offline isolation and recovery
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home

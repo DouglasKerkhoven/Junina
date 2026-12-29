@@ -6,7 +6,7 @@ O laboratório usa Cloud emissora, Keycloak, Edge experimental e operadores sint
 
 ## Evidências exigidas
 
-O workflow OIDC homologation inicia serviços HTTPS com certificados descartáveis. `homologation/offline_tests.py` autentica operadores reais do Keycloak descartável, sincroniza o estado pelo cliente OAuth do dispositivo e solicita a concessão na Cloud. O teste desconecta o container Edge da rede padrão do projeto e verifica via Docker que resta somente a rede interna. As sondagens feitas pelo próprio Edge devem falhar para Cloud e OIDC. O teste então cria e consome um desafio assinado, verifica operação permitida e nega outra operação, replay, adulteração e uso na API comercial.
+O workflow OIDC homologation inicia serviços HTTPS com certificados descartáveis. `homologation/offline_tests.py` autentica operadores reais do Keycloak descartável, sincroniza o estado pelo cliente OAuth do dispositivo e solicita a concessão na Cloud. Um encaminhador TCP exclusivo permite acesso do host ao TLS do Edge pela rede interna, sem terminar TLS. O teste desconecta o container Edge da rede padrão do projeto e verifica via Docker que resta somente a rede interna. As sondagens feitas pelo próprio Edge devem falhar para Cloud e OIDC. O teste então cria e consome um desafio assinado, verifica operação permitida e nega outra operação, replay, adulteração e uso na API comercial.
 
 Na reconexão, o teste verifica a recuperação da conectividade, entrega uma revogação, exige invalidação da sessão e rejeição de estado antigo. Também verifica transição e remoção de chave, negação explícita do dispositivo e expiração por relógio simulado. O relógio simulado é exclusivo do laboratório. O teste restaura a conexão de rede em bloco de finalização.
 

@@ -39,12 +39,21 @@ services:
       OfflineLab__SecretFile: /offline/edge-secret
       OfflineLab__ClockOffsetFile: /clock/offset
       NO_PROXY: id.junina.test,offline-cloud,localhost,127.0.0.1
-    ports:
-      - "127.0.0.1:${OFFLINE_EDGE_PORT:-7445}:7445"
     volumes:
       - ./.work/tls:/tls:ro
       - ./.work/offline/edge-secret:/offline/edge-secret:ro
       - ./.work/offline/clock:/clock:ro
+    networks:
+      default: {}
+      offline-only:
+        aliases: [offline-edge-private]
+  offline-relay:
+    image: python:3.13.7-slim
+    command: ["python", "/relay.py"]
+    ports:
+      - "127.0.0.1:${OFFLINE_EDGE_PORT:-7445}:7445"
+    volumes:
+      - ./offline_relay.py:/relay.py:ro
     networks: [default, offline-only]
 networks:
   offline-only:
