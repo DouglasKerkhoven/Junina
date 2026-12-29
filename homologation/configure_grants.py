@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Provision server-owned grants for disposable Keycloak users only."""
 import os
+import json
 import time
 import uuid
 import requests
@@ -34,6 +35,30 @@ def main():
                 raise RuntimeError("Unexpected disposable user inventory")
             subject = str(uuid.UUID(users[0]["id"]))
             grants.append(f"      Authorization__HomologationGrants__{index}__Subject: {subject}")
+        grants.append('      Edge__EnableHomologationRegistry: "true"')
+        for index, letter in enumerate("abc"):
+            client_id = "junina-edge-" + letter
+            response = session.get("https://id.junina.test:8443/admin/realms/junina-homolog/clients",
+                params={"clientId": client_id}, headers=headers, timeout=20)
+            response.raise_for_status()
+            clients = [c for c in response.json() if c["clientId"] == client_id]
+            if len(clients) != 1:
+                raise RuntimeError("Unexpected disposable client inventory")
+            service = session.get("https://id.junina.test:8443/admin/realms/junina-homolog/clients/"
+                + clients[0]["id"] + "/service-account-user", headers=headers, timeout=20)
+            service.raise_for_status()
+            subject = str(uuid.UUID(service.json()["id"]))
+            values = {
+                "EdgeId": f"10000000-0000-4000-8000-{index + 1:012d}",
+                "Issuer": ISSUER, "Subject": subject, "ClientId": client_id,
+                "State": "Suspended" if letter == "c" else "Active",
+                "RegisteredAt": "2025-01-01T00:00:00Z", "ActivatedAt": "2025-01-02T00:00:00Z",
+                "CredentialVersion": "1", "Permissions__0": "edge.identity.read"
+            }
+            if letter != "b":
+                values["Permissions__1"] = "edge.heartbeat.write"
+            for key, value in values.items():
+                grants.append(f"      Edge__Devices__{index}__{key}: {json.dumps(value)}")
     target = WORK / "grants.yml"
     with target.open("x", encoding="utf-8") as output:
         os.chmod(target, 0o600)

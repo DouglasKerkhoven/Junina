@@ -11,6 +11,12 @@ on:
       - ".github/workflows/oidc-homolog.yml"
       - "docs/architecture/FASE_02_02_AUTORIZACAO_PERMISSOES.md"
       - "docs/operations/FASE_02_02_HOMOLOGACAO_AUTORIZACAO.md"
+      - "Controllers/**"
+      - "Application/**"
+      - "Domain/**"
+      - "Infra/**"
+      - "Junina.Tests/**"
+      - "docs/architecture/FASE_02_03_IDENTIDADE_EDGE.md"
       - "Security/**"
       - "Program.cs"
       - "curitibano.microservico.junina.csproj"
@@ -47,7 +53,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: 3e518c9befb13a18ffd0b7c9f26233ef3c9cc98d
+          ref: 835cd533fc7fd28578564f7e62374ce64bd5ee41
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -89,6 +95,11 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/authorization_tests.py
+      - name: Run real Edge identity checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/edge_tests.py
       - name: Run browser checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home

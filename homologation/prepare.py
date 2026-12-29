@@ -63,6 +63,18 @@ def client(client_id, secret=None, probe=False, machine=False):
         attributes["access.token.lifespan"] = "90"
     return result
 
+def edge_client(letter, secret):
+    result = client("junina-edge-" + letter, secret, machine=True)
+    result["optionalClientScopes"] = []
+    result["defaultClientScopes"] = ["profile"]
+    result["protocolMappers"] = [{
+        "name": "edge-audience", "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": {"included.custom.audience": "junina-edge", "access.token.claim": "true",
+                   "id.token.claim": "false"}
+    }]
+    return result
+
 def realm(name, env):
     return {
         "realm": name, "enabled": True, "sslRequired": "all",
@@ -72,6 +84,7 @@ def realm(name, env):
             client("junina-frontend", env["FRONT_CLIENT_SECRET"]),
             client("junina-probe", probe=True),
             client("junina-machine", env["PROBE_SECRET"], machine=True),
+            *[edge_client(letter, env["EDGE_" + letter.upper() + "_SECRET"]) for letter in "abcu"],
         ],
         "clientScopes": [{
             "name": "profile", "protocol": "openid-connect",
@@ -134,7 +147,8 @@ def main():
     # The generated workspace is private. Container users need read access to the mounted leaf key.
     os.chmod(tls / "server.key", 0o644)
     env = {"COMPOSE_PROJECT_NAME": "junina-h-" + secrets.token_hex(8)}
-    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD", "USER_C_PASSWORD", "USER_D_PASSWORD"):
+    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD", "USER_C_PASSWORD", "USER_D_PASSWORD",
+                "EDGE_A_SECRET", "EDGE_B_SECRET", "EDGE_C_SECRET", "EDGE_U_SECRET"):
         env[key] = secrets.token_hex(24)
     envfile = WORK / "runtime.env"
     envfile.write_text("".join(f"{k}={v}\n" for k, v in env.items()))

@@ -40,6 +40,9 @@ services:
       ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /tls/server.key
       Authentication__Authority: https://id.junina.test:8443/realms/junina-homolog
       Authentication__Audience: junina-api
+      Authentication__EdgeAudience: junina-edge
+      Authentication__HumanClients__0: junina-frontend
+      Authentication__HumanClients__1: junina-probe
       Authorization__EnableHomologationGrants: "true"
       Authorization__HomologationGrants__0__Issuer: https://id.junina.test:8443/realms/junina-homolog
       Authorization__HomologationGrants__0__Profile: Administrador

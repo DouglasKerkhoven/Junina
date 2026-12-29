@@ -72,7 +72,7 @@ public sealed class ApiAuthenticationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    public sealed class AuthFactory(IPermissionResolver? resolver = null) : WebApplicationFactory<Program>
+    public sealed class AuthFactory(IPermissionResolver? resolver = null, IEdgeRegistry? edgeRegistry = null) : WebApplicationFactory<Program>
     {
         private const string Issuer = "https://issuer.test";
         private const string Audience = "junina-api";
@@ -85,19 +85,22 @@ public sealed class ApiAuthenticationTests
             builder.UseEnvironment("Testing");
             builder.ConfigureTestServices(services =>
             {
-                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                services.Configure<HumanClientOptions>(o => o.ClientIds = ["test-human"]);
+                services.RemoveAll<IEdgeRegistry>();
+                services.AddSingleton<IEdgeRegistry>(edgeRegistry ?? new EmptyEdgeRegistry());
+                void ConfigureTestJwt(JwtBearerOptions options, bool edge)
                 {
                     options.Authority = null;
                     options.MetadataAddress = null;
                     options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
                         new OpenIdConnectConfiguration { Issuer = Issuer });
-                    options.Events = new JwtBearerEvents();
+                    options.Events = new JwtBearerEvents { OnTokenValidated = edge ? ApiSecurity.ValidateEdgeClient : ApiSecurity.ValidateHumanClient };
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
                         ValidIssuer = Issuer,
                         ValidateAudience = true,
-                        ValidAudience = Audience,
+                        ValidAudience = edge ? "junina-edge" : Audience,
                         ValidateLifetime = true,
                         RequireExpirationTime = true,
                         ValidateIssuerSigningKey = true,
@@ -106,7 +109,9 @@ public sealed class ApiAuthenticationTests
                         ValidTypes = new[] { "at+jwt", "application/at+jwt" },
                         ClockSkew = TimeSpan.Zero
                     };
-                });
+                }
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => ConfigureTestJwt(o, false));
+                services.PostConfigure<JwtBearerOptions>(EdgePermissions.Scheme, o => ConfigureTestJwt(o, true));
 
                 services.RemoveAll<IPermissionResolver>();
                 services.AddSingleton(resolver ?? new DefaultTestPermissions());
@@ -122,7 +127,7 @@ public sealed class ApiAuthenticationTests
             });
         }
 
-        public string Token(string? failure = null, string subject = "test-user", string? email = null, string? issuer = null)
+        public string Token(string? failure = null, string subject = "test-user", string? email = null, string? issuer = null, string client = "test-human", string audience = Audience)
         {
             if (failure == "malformed") return "invalid-token";
             using var otherKey = RSA.Create(2048);
@@ -130,8 +135,8 @@ public sealed class ApiAuthenticationTests
             var now = DateTime.UtcNow;
             var token = new JwtSecurityToken(
                 issuer: failure == "issuer" ? "https://other.test" : issuer ?? Issuer,
-                audience: failure == "audience" ? "other-api" : Audience,
-                claims: email is null ? new[] { new Claim("sub", subject) } : new[] { new Claim("sub", subject), new Claim("email", email), new Claim("role", "Administrador") },
+                audience: failure == "audience" ? "other-api" : audience,
+                claims: new[] { new Claim("sub", subject), new Claim("azp", client), new Claim("email", email ?? "test@example.test"), new Claim("role", "Administrador") },
                 notBefore: now.AddMinutes(-10),
                 expires: failure == "expired" ? now.AddMinutes(-2) : now.AddMinutes(5),
                 signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
@@ -158,4 +163,10 @@ internal sealed class DefaultTestPermissions : IPermissionResolver
         => ValueTask.FromResult<IReadOnlySet<string>>(identity == new AuthenticatedIdentity("https://issuer.test", "test-user")
             ? PermissionCatalog.Profile("Administrador")!.ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal));
+}
+
+internal sealed class EmptyEdgeRegistry : IEdgeRegistry
+{
+    public ValueTask<EdgeRegistration?> ResolveAsync(EdgeIdentity identity, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<EdgeRegistration?>(null);
 }

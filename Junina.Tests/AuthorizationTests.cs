@@ -71,13 +71,17 @@ public sealed class AuthorizationTests
         using var factory = new ApiAuthenticationTests.AuthFactory();
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>().Where(e => e.Metadata.GetMetadata<ControllerActionDescriptor>() is not null).ToArray();
-        Assert.Equal(10, endpoints.Length);
+        Assert.Equal(12, endpoints.Length);
         foreach (var endpoint in endpoints)
         {
             var policies = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToArray();
             Assert.Single(policies);
-            Assert.True(policies[0] == PermissionCatalog.IdentityPolicy
-                || (policies[0] is string permission && PermissionCatalog.IsCommercial(permission)),
+            var isEdge = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()!.ControllerTypeInfo.AsType()
+                == typeof(curitibano.microservico.junina.Controllers.EdgeController);
+            Assert.True(isEdge
+                ? policies[0] is EdgePermissions.IdentityRead or EdgePermissions.HeartbeatWrite
+                : policies[0] == PermissionCatalog.IdentityPolicy
+                    || (policies[0] is string permission && PermissionCatalog.IsCommercial(permission)),
                 $"Missing explicit policy: {endpoint.RoutePattern.RawText}");
             Assert.Null(endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>());
         }

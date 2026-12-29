@@ -16,12 +16,15 @@ result = subprocess.run(["docker", "compose", "--env-file", str(envfile), "-p", 
 if result.returncode:
     raise SystemExit("Unable to read disposable service logs")
 data = result.stdout + result.stderr
+rotated_file = home / ".work/private/rotated-edge-secret"
+rotated_secret = rotated_file.read_text() if rotated_file.is_file() else ""
 checks = {
     "jwt": bool(re.search(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", data)),
     "authorization-code": bool(re.search(r"[?&]code=[^\s&]+", data, re.I)),
     "private-key": "-----BEGIN PRIVATE KEY-----" in data or "-----BEGIN RSA PRIVATE KEY-----" in data,
-    "generated-secret": any(value and value in data for key, value in env.items()
-                            if key.endswith(("_SECRET", "_PASSWORD"))),
+    "generated-secret": (any(value and value in data for key, value in env.items()
+                            if key.endswith(("_SECRET", "_PASSWORD")))
+                         or bool(rotated_secret and rotated_secret in data)),
 }
 for name, found in checks.items():
     print("log-audit", name, "failed" if found else "passed")
