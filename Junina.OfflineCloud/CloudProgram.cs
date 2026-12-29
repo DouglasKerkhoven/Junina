@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Junina.OfflineSecurity;
+using Junina.SecurityAudit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -58,6 +59,7 @@ public static class CloudProgram
         if (!Uri.TryCreate(authority, UriKind.Absolute, out var uri) || uri.Scheme != "https")
             throw new InvalidOperationException("HTTPS authority required.");
         builder.Services.AddSingleton(TimeProvider.System);
+        LabSecurityAudit.Add(builder.Services, builder.Configuration, builder.Environment);
         builder.Services.AddSingleton((builder.Configuration.GetSection("OfflineLimits").Get<OfflineLimits>() ?? new OfflineLimits()).Checked());
         builder.Services.AddSingleton<OfflineGrantIssuer>();
         builder.Services.AddSingleton<CloudStateProvider>();
@@ -89,25 +91,56 @@ public static class CloudProgram
                     Claim(c.User, "iss") == authority && Claim(c.User, "sub") == config["OfflineLab:EdgeSubject"]));
         });
         var app = builder.Build();
+        LabSecurityAudit.Use(app);
+        app.Use(async (http, next) =>
+        {
+            await next();
+            if (http.Response.StatusCode is 401 or 403 && http.Request.Path.StartsWithSegments("/lab") && !LabSecurityAudit.WasHandled(http))
+            {
+                var recorder = http.RequestServices.GetRequiredService<SecurityAuditRecorder>();
+                bool device = http.Request.Path.StartsWithSegments("/lab/trust");
+                var actor = AuditActor.Anonymous();
+                if (http.Response.StatusCode == 403 && http.User.Identity?.IsAuthenticated == true &&
+                    Claim(http.User, "iss") is string issuer && Claim(http.User, "sub") is string subject)
+                    actor = device ? AuditActor.Edge(issuer, subject) : AuditActor.Human(issuer, subject);
+                LabSecurityAudit.Write(recorder, http, device ? SecurityAuditEventType.EdgeAuthenticationFailed : SecurityAuditEventType.OfflineGrantRejected,
+                    actor, device ? AuditReason.UnknownDevice : AuditReason.PermissionDenied);
+            }
+        });
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
-        app.MapGet("/lab/trust", (CloudStateProvider provider, OfflineGrantIssuer signer) =>
+        app.MapGet("/lab/trust", (CloudStateProvider provider, HttpContext http, SecurityAuditRecorder audit) =>
         {
-            try { return Results.Json(provider.Read()); }
+            LabSecurityAudit.Handled(http);
+            try
+            {
+                var state = provider.Read();
+                var actor = AuditActor.Edge(Claim(http.User, "iss")!, Claim(http.User, "sub")!, state.EdgeId);
+                LabSecurityAudit.Write(audit, http, SecurityAuditEventType.EdgeAuthenticationSucceeded, actor);
+                return Results.Json(state);
+            }
             catch (Exception) { return Results.StatusCode(503); }
         }).RequireAuthorization("device");
-        app.MapPost("/lab/issue", (ClaimsPrincipal user, CloudStateProvider provider, OfflineGrantIssuer signer, ILoggerFactory logs) =>
+        app.MapPost("/lab/issue", (ClaimsPrincipal user, CloudStateProvider provider, OfflineGrantIssuer signer, ILoggerFactory logs, HttpContext http, SecurityAuditRecorder audit) =>
         {
+            LabSecurityAudit.Handled(http);
             try
             {
                 var state = provider.Read();
                 var identity = new OperatorId(Claim(user, "iss")!, Claim(user, "sub")!);
                 var token = signer.Issue(identity, state);
-                logs.CreateLogger("OfflineSecurity").LogInformation("grant.issued {Correlation}", Guid.NewGuid().ToString("N"));
+                LabSecurityAudit.Write(audit, http, SecurityAuditEventType.OfflineGrantIssued,
+                    AuditActor.Human(identity.Issuer, identity.Subject, state.EdgeId));
+                logs.CreateLogger("OfflineSecurity").LogInformation("grant.issued {Correlation}", LabSecurityAudit.Correlation(http));
                 return Results.Json(new { grant = token });
             }
-            catch (OfflineDenied) { logs.CreateLogger("OfflineSecurity").LogWarning("grant.rejected {Correlation}", Guid.NewGuid().ToString("N")); return Results.StatusCode(403); }
+            catch (OfflineDenied)
+            {
+                LabSecurityAudit.Write(audit, http, SecurityAuditEventType.OfflineGrantRejected,
+                    AuditActor.Human(Claim(user, "iss")!, Claim(user, "sub")!), AuditReason.PermissionDenied);
+                return Results.StatusCode(403);
+            }
             catch (Exception) { return Results.StatusCode(503); }
         }).RequireAuthorization("human");
         // Initialize the signing key before serving either endpoint.

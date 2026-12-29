@@ -17,10 +17,13 @@ on:
       - "Infra/**"
       - "Junina.Tests/**"
       - "docs/architecture/FASE_02_03_IDENTIDADE_EDGE.md"
+      - "Junina.SecurityAudit/**"
       - "Junina.OfflineSecurity/**"
       - "Junina.OfflineCloud/**"
       - "Junina.OfflineEdge/**"
       - "docs/architecture/FASE_02_04_SEGURANCA_OFFLINE.md"
+      - "docs/architecture/FASE_02_05_*.md"
+      - "docs/operations/FASE_02_05_*.md"
       - "Security/**"
       - "Program.cs"
       - "curitibano.microservico.junina.csproj"
@@ -51,6 +54,7 @@ jobs:
             /Infra/
             /Migrations/
             /Security/
+            /Junina.SecurityAudit/
             /Junina.OfflineSecurity/
             /Junina.OfflineCloud/
             /Junina.OfflineEdge/
@@ -128,6 +132,11 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/offline_tests.py
+      - name: Verify real security audit events and integrity
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/security_audit_tests.py
       - name: Audit disposable service logs for secrets
         if: always()
         run: python3 homologation/audit_logs.py
@@ -139,7 +148,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oidc-homolog-results
-          path: homologation/.work/*-results.json
+          path: |
+            homologation/.work/*-results.json
+            homologation/.work/security-audit-counts.json
           if-no-files-found: warn
           retention-days: 14
       - name: Remove disposable resources

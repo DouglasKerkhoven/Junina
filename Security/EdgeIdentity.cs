@@ -150,14 +150,12 @@ public sealed class EdgePermissionHandler(IEdgeRegistry registry, EdgeAccess acc
         {
             var registration = await registry.ResolveAsync(identity);
             var device = registration?.Device;
-            if (registration?.Permissions.Contains(requirement.Permission) == true
-                && device is { State: EdgeDeviceState.Active, ActivatedAt: not null, RevokedAt: null }
-                && device.Issuer == identity.Issuer && device.ExternalSubject == identity.Subject
-                && device.OAuthClientId == identity.ClientId)
-            {
-                access.Device = device;
+            if (device is null || device.Issuer != identity.Issuer || device.ExternalSubject != identity.Subject ||
+                device.OAuthClientId != identity.ClientId) return;
+            access.Device = device;
+            if (registration!.Permissions.Contains(requirement.Permission) &&
+                device is { State: EdgeDeviceState.Active, ActivatedAt: not null, RevokedAt: null })
                 context.Succeed(requirement);
-            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

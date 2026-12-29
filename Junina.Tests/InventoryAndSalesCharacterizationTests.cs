@@ -236,7 +236,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         try
         {
             var options = new DbContextOptionsBuilder<JuninaDbContext>()
-                .UseSqlite($"Data Source={path};Default Timeout=10")
+                .UseSqlite($"Data Source={path};Default Timeout=10;Pooling=False")
                 .Options;
             int itemId;
             await using (var seed = new JuninaDbContext(options))
@@ -374,7 +374,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         try
         {
             var options = new DbContextOptionsBuilder<JuninaDbContext>()
-                .UseSqlite($"Data Source={path};Default Timeout=10")
+                .UseSqlite($"Data Source={path};Default Timeout=10;Pooling=False")
                 .Options;
             int itemId;
             await using (var seed = new JuninaDbContext(options))
@@ -471,7 +471,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         try
         {
             var options = new DbContextOptionsBuilder<JuninaDbContext>()
-                .UseSqlite($"Data Source={path};Default Timeout=10")
+                .UseSqlite($"Data Source={path};Default Timeout=10;Pooling=False")
                 .Options;
             await using var context = new JuninaDbContext(options);
             await context.Database.MigrateAsync();

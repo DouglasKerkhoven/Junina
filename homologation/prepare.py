@@ -18,7 +18,7 @@ def run(args):
 
 def stage(repo, destination, kind):
     names = subprocess.check_output(["git", "-C", str(repo), "ls-files", "-z"]).decode().split("\0")
-    roots = ("Application/", "Controllers/", "Domain/", "Infra/", "Migrations/", "Security/") if kind == "api" else ("Components/", "Service/", "Security/", "wwwroot/")
+    roots = ("Application/", "Controllers/", "Domain/", "Infra/", "Migrations/", "Security/", "Junina.SecurityAudit/") if kind == "api" else ("Components/", "Service/", "Security/", "wwwroot/")
     exact = {"Program.cs", "curitibano.microservico.junina.csproj"} if kind == "api" else {"Program.cs", "curitibano.blazor.junino.csproj"}
     allowed_static = {".css", ".js", ".map", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".gif", ".webp"}
     for name in names:
@@ -47,7 +47,7 @@ def stage_offline():
     names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z"]).decode().split("\0")
     for name in names:
         rel = Path(name)
-        if not name or not name.startswith(("Junina.OfflineSecurity/", "Junina.OfflineCloud/", "Junina.OfflineEdge/")):
+        if not name or not name.startswith(("Junina.OfflineSecurity/", "Junina.OfflineCloud/", "Junina.OfflineEdge/", "Junina.SecurityAudit/")):
             continue
         if rel.is_absolute() or ".." in rel.parts or any(p in {"bin", "obj"} for p in rel.parts):
             continue

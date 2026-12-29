@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Junina.OfflineSecurity;
+using Junina.SecurityAudit;
 
 namespace Junina.OfflineEdge;
 
@@ -21,8 +22,17 @@ public sealed class LabAudit(ILogger<LabAudit> logger) : IOfflineAudit
 }
 
 public sealed class CloudConnection(IConfiguration config, HttpClient http, ITrustedStateStore store,
-    TrustedTime clock, IOfflineSessionStore sessions, IOfflineAudit audit)
+    TrustedTime clock, IOfflineSessionStore sessions, IOfflineAudit audit,
+    SecurityAuditRecorder securityAudit, IHttpContextAccessor accessor)
 {
+    private int disconnected;
+    private void Record(SecurityAuditEventType type, AuditReason reason = AuditReason.None) =>
+        LabSecurityAudit.Write(securityAudit, accessor.HttpContext, type, AuditActor.System(Guid.Parse(config["OfflineLab:EdgeId"]!)), reason);
+    private void Lost()
+    {
+        if (Interlocked.Exchange(ref disconnected, 1) == 0)
+            Record(SecurityAuditEventType.OfflineConnectivityLost, AuditReason.ConnectivityUnavailable);
+    }
     private static Uri Https(string? value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.UserInfo.Length != 0)
@@ -57,25 +67,35 @@ public sealed class CloudConnection(IConfiguration config, HttpClient http, ITru
             var previous = store.Read();
             store.Apply(state);
             clock.Anchor(state.CloudUtc);
+            if (Interlocked.Exchange(ref disconnected, 0) == 1) Record(SecurityAuditEventType.OfflineConnectivityRestored, AuditReason.Connected);
+            if (previous is null || state.Version > previous.Version) Record(SecurityAuditEventType.OfflineTrustUpdated, AuditReason.Updated);
             if (previous is not null && state.Version > previous.Version)
             {
                 if (state.RevokedGrants.Except(previous.RevokedGrants).Any() || !state.EdgeActive ||
                     state.Operators.Any(o => o.Revoked))
-                    audit.Write("revocation.received", Guid.NewGuid().ToString("N"));
+                { audit.Write("revocation.received", Guid.NewGuid().ToString("N")); Record(SecurityAuditEventType.OfflineRevocationReceived, AuditReason.Revoked); }
                 if (!state.Keys.Select(k => k.Kid).SequenceEqual(previous.Keys.Select(k => k.Kid)))
-                    audit.Write("key.rotated", Guid.NewGuid().ToString("N"));
+                { audit.Write("key.rotated", Guid.NewGuid().ToString("N")); Record(SecurityAuditEventType.OfflineKeyRotated, AuditReason.Rotated); }
             }
             audit.Write("connection.synced", Guid.NewGuid().ToString("N"));
         }
         catch (HttpRequestException e) when (e.StatusCode is null &&
             e.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError)
         {
+            Lost();
             audit.Write("connection.unavailable", Guid.NewGuid().ToString("N"));
             throw;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            Lost();
             audit.Write("connection.unavailable", Guid.NewGuid().ToString("N"));
+            throw;
+        }
+        catch (OfflineDenied e) when (e.Message == "state-rollback")
+        {
+            sessions.Clear(); clock.Invalidate();
+            Record(SecurityAuditEventType.OfflineTrustRollback, AuditReason.StateRollback);
             throw;
         }
         catch
@@ -122,6 +142,7 @@ public static class EdgeProgram
         var edge = Guid.Parse(builder.Configuration["OfflineLab:EdgeId"]!);
         builder.Services.AddSingleton<TimeProvider>(new LabTimeProvider(builder.Configuration["OfflineLab:ClockOffsetFile"]!));
         builder.Services.AddSingleton((builder.Configuration.GetSection("OfflineLimits").Get<OfflineLimits>() ?? new OfflineLimits()).Checked());
+        LabSecurityAudit.Add(builder.Services, builder.Configuration, builder.Environment);
         builder.Services.AddSingleton<TrustedTime>();
         builder.Services.AddSingleton<MemoryOfflineStore>();
         builder.Services.AddSingleton<ITrustedStateStore>(s => s.GetRequiredService<MemoryOfflineStore>());
@@ -141,6 +162,7 @@ public static class EdgeProgram
         builder.Services.AddAuthorization(options => options.AddPolicy("local",
             policy => policy.AddAuthenticationSchemes(OfflineSessionAuthentication.SchemeName).RequireAuthenticatedUser()));
         var app = builder.Build();
+        LabSecurityAudit.Use(app);
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -156,24 +178,24 @@ public static class EdgeProgram
         app.MapPost("/lab/sync", async (CloudConnection cloud, CancellationToken ct) =>
         { await cloud.Sync(ct); return Results.Ok(); });
         app.MapGet("/lab/connectivity", (CloudConnection cloud, CancellationToken ct) => cloud.Connectivity(ct));
-        app.MapPost("/lab/challenge", (ChallengeRequest request, ILocalOperatorVerifier verifier)
-            => Results.Json(verifier.Create(request.Grant)));
-        app.MapPost("/lab/session", (ProofRequest request, ILocalOperatorVerifier verifier)
-            => Results.Json(new { session = verifier.Complete(request.ChallengeId, request.Signature) }));
+        app.MapPost("/lab/challenge", (ChallengeRequest request, ILocalOperatorVerifier verifier, HttpContext ctx)
+            => Results.Json(verifier.Create(request.Grant, LabSecurityAudit.Correlation(ctx))));
+        app.MapPost("/lab/session", (ProofRequest request, ILocalOperatorVerifier verifier, HttpContext ctx)
+            => Results.Json(new { session = verifier.Complete(request.ChallengeId, request.Signature, LabSecurityAudit.Correlation(ctx)) }));
         app.MapGet("/lab/identity", (HttpContext ctx, OfflineRuntime runtime) =>
         {
-            var grant = runtime.Authorize(Session(ctx), OfflineFormat.Read);
+            var grant = runtime.AuthenticateSession(Session(ctx), LabSecurityAudit.Correlation(ctx));
             return Results.Json(new { grant.Operator, grant.EdgeId, grant.GrantId });
         }).RequireAuthorization("local");
         app.MapGet("/lab/permissions", (HttpContext ctx, OfflineRuntime runtime) =>
             Results.Json(runtime.Authorize(Session(ctx), OfflineFormat.Read).Permissions));
         app.MapPost("/lab/operation/{permission}", (string permission, HttpContext ctx, OfflineRuntime runtime) =>
         {
-            runtime.Authorize(Session(ctx), permission);
+            runtime.Authorize(Session(ctx), permission, LabSecurityAudit.Correlation(ctx));
             return Results.Ok(new { authorized = true });
         }).RequireAuthorization("local");
         app.MapPost("/lab/end", (HttpContext ctx, OfflineRuntime runtime) =>
-        { runtime.End(Session(ctx)); return Results.Ok(); }).RequireAuthorization("local");
+        { runtime.End(Session(ctx), LabSecurityAudit.Correlation(ctx)); return Results.Ok(); }).RequireAuthorization("local");
         // No issuance route exists in the Edge process.
         app.Run();
     }

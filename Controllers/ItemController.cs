@@ -1,4 +1,5 @@
 using curitibano.microservico.junina.Security;
+using Junina.SecurityAudit;
 using Microsoft.AspNetCore.Authorization;
 using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Infra.Repository;
@@ -13,11 +14,13 @@ public class ItemController : ControllerBase
 {
     private readonly ItemRepository _itemRepository;
     private readonly IMediator _mediator;
+    private readonly RequestAudit? _audit;
 
-    public ItemController(ItemRepository itemRepository, IMediator mediator)
+    public ItemController(ItemRepository itemRepository, IMediator mediator, RequestAudit? audit = null)
     {
         _itemRepository = itemRepository;
         _mediator = mediator;
+        _audit = audit;
     }
 
     [HttpPost("")]
@@ -27,6 +30,7 @@ public class ItemController : ControllerBase
         try
         {
             var resultado = await _mediator.Send(command);
+            _audit?.Write(SecurityAuditEventType.ItemCreated, resultado.Id);
             return Ok(resultado);
         }
         catch (Exception)
@@ -55,8 +59,9 @@ public class ItemController : ControllerBase
     [Authorize(Policy = PermissionCatalog.ItemsDeactivate)]
     public async Task<ActionResult> DeleteItemPorId(int id)
     {
-        var desativado = await _itemRepository.Desativar(id);
-        return desativado ? Ok("Item desativado com sucesso") : NotFound(new { error = $"Item {id} não foi encontrado." });
+        var result = await _itemRepository.DesativarComResultado(id);
+        if (result == ItemDeactivationResult.Deactivated) _audit?.Write(SecurityAuditEventType.ItemDeactivated, id);
+        return result != ItemDeactivationResult.Missing ? Ok("Item desativado com sucesso") : NotFound(new { error = $"Item {id} não foi encontrado." });
     }
 
     [HttpPatch("id/{id}")]
@@ -64,6 +69,7 @@ public class ItemController : ControllerBase
     public async Task<ActionResult> PatchItemPorId(AtualizarItemCommand command)
     {
         var resultado = await _mediator.Send(command);
+        _audit?.Write(SecurityAuditEventType.ItemUpdated, resultado.Id);
         return Ok("Item atualizado");
     }
 
@@ -74,10 +80,15 @@ public class ItemController : ControllerBase
         try
         {
             var resultado = await _mediator.Send(command);
+            _audit?.Write(SecurityAuditEventType.StockDebited, command.ItemId);
+            _audit?.Write(SecurityAuditEventType.SaleCreated);
             return Ok(resultado);
         }
         catch (VendaException exception)
         {
+            if (exception.StatusCode is >= 400 and < 500)
+                _audit?.Write(SecurityAuditEventType.SaleRejected, reason: exception.StatusCode switch
+                { 404 => AuditReason.NotFound, 409 => AuditReason.Conflict, _ => AuditReason.InvalidRequest });
             return StatusCode(exception.StatusCode, new { error = exception.Message });
         }
     }

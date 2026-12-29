@@ -47,7 +47,7 @@ public sealed class DatabaseToolsTests
         var source = Path.Combine(sandbox.Path, "fk-invalid.db");
         var backup = Path.Combine(sandbox.Path, "backup.db");
         await CreateDatabase(source);
-        await using (var db = new SqliteConnection("Data Source=" + source))
+        await using (var db = new SqliteConnection("Data Source=" + source + ";Pooling=False"))
         {
             await db.OpenAsync();
             await using var cmd = db.CreateCommand();
@@ -166,7 +166,7 @@ public sealed class DatabaseToolsTests
         Assert.Equal(before, Snapshot(full));
 
         var partial = Path.Combine(sandbox.Path, "partial.db");
-        await using (var connection = new SqliteConnection("Data Source=" + partial))
+        await using (var connection = new SqliteConnection("Data Source=" + partial + ";Pooling=False"))
         {
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
@@ -178,7 +178,7 @@ public sealed class DatabaseToolsTests
 
     private static async Task CreateDatabase(string path)
     {
-        await using var connection = new SqliteConnection("Data Source=" + path);
+        await using var connection = new SqliteConnection("Data Source=" + path + ";Pooling=False");
         await connection.OpenAsync();
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = """
@@ -236,13 +236,13 @@ public sealed class DatabaseToolsTests
 
     private static async Task<string> Hash(string path)
     {
-        await using var stream = File.OpenRead(path);
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return Convert.ToHexString(await SHA256.HashDataAsync(stream));
     }
 
     private static async Task<long> CountItems(string path)
     {
-        await using var db = new SqliteConnection("Data Source=" + path + ";Mode=ReadOnly");
+        await using var db = new SqliteConnection("Data Source=" + path + ";Mode=ReadOnly;Pooling=False");
         await db.OpenAsync();
         await using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM Itens";
@@ -251,7 +251,7 @@ public sealed class DatabaseToolsTests
 
     private static async Task<string> ReadItemDescriptions(string path)
     {
-        await using var db = new SqliteConnection("Data Source=" + path + ";Mode=ReadOnly");
+        await using var db = new SqliteConnection("Data Source=" + path + ";Mode=ReadOnly;Pooling=False");
         await db.OpenAsync();
         await using var cmd = db.CreateCommand();
         cmd.CommandText = "SELECT group_concat(Descricao, ',') FROM Itens";

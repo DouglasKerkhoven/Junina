@@ -14,7 +14,7 @@ public sealed class ActiveItemsMigrationTests
     public async Task UpgradeLegacySqlite_PreservesAllDataAndEnforcesConstraints()
     {
         var path = Path.Combine(Path.GetTempPath(), $"junina-migration-{Guid.NewGuid():N}.db");
-        var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
+        var cs = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true, Pooling = false }.ToString();
         try
         {
             await using (var db = new SqliteConnection(cs))

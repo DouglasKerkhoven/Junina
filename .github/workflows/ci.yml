@@ -45,6 +45,7 @@ jobs:
             /Security/
             /Junina.Tests/
             /Junina.DatabaseTools/
+            /Junina.SecurityAudit/
             /Junina.OfflineSecurity/
             /Junina.OfflineCloud/
             /Junina.OfflineEdge/

@@ -63,6 +63,6 @@ public interface IOfflineGrantStore
 }
 public interface ILocalOperatorVerifier
 {
-    LocalChallenge Create(string grant);
-    string Complete(string challengeId, string signature);
+    LocalChallenge Create(string grant, Guid? correlationId = null);
+    string Complete(string challengeId, string signature, Guid? correlationId = null);
 }

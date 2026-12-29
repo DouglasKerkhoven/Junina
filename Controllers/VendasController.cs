@@ -1,4 +1,5 @@
 using curitibano.microservico.junina.Security;
+using Junina.SecurityAudit;
 using Microsoft.AspNetCore.Authorization;
 using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Infra.Repository;
@@ -13,11 +14,13 @@ public class VendasController : ControllerBase
 {
     private readonly VendaRepository _vendaRepository;
     private readonly IMediator _mediator;
+    private readonly RequestAudit? _audit;
 
-    public VendasController(VendaRepository vendaRepository, IMediator mediator)
+    public VendasController(VendaRepository vendaRepository, IMediator mediator, RequestAudit? audit = null)
     {
         _vendaRepository = vendaRepository;
         _mediator = mediator;
+        _audit = audit;
     }
 
     [HttpPost("")]
@@ -29,6 +32,7 @@ public class VendasController : ControllerBase
     {
         if (!IdempotencyKeyParser.TryParse(idempotencyKey, out var parsedKey))
         {
+            _audit?.Write(SecurityAuditEventType.SaleRejected, reason: AuditReason.InvalidRequest);
             return BadRequest(new { error = "O cabeçalho Idempotency-Key deve conter um UUID não vazio." });
         }
 
@@ -36,6 +40,8 @@ public class VendasController : ControllerBase
         try
         {
             var result = await _mediator.Send(command, cancellationToken);
+            _audit?.Write(result.Replayed ? SecurityAuditEventType.SaleReplay : SecurityAuditEventType.SaleCreated,
+                result.Vendas.FirstOrDefault()?.Id, result.Replayed ? AuditReason.IdempotentReplay : AuditReason.None);
             return new ContentResult
             {
                 Content = result.ResponseBody,
@@ -45,6 +51,9 @@ public class VendasController : ControllerBase
         }
         catch (VendaException exception)
         {
+            if (exception.StatusCode is >= 400 and < 500)
+                _audit?.Write(SecurityAuditEventType.SaleRejected, reason: exception.StatusCode switch
+                { 404 => AuditReason.NotFound, 409 => AuditReason.Conflict, _ => AuditReason.InvalidRequest });
             return StatusCode(exception.StatusCode, new { error = exception.Message });
         }
     }

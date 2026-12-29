@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using Junina.SecurityAudit;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.IdentityModel.Tokens;
@@ -12,20 +12,42 @@ public sealed class NullOfflineAudit : IOfflineAudit
 }
 
 public sealed class OfflineRuntime(GrantValidator validator, ITrustedStateStore state, IOfflineGrantStore grants,
-    IOfflineSessionStore sessions, TrustedTime clock, OfflineLimits limits, IOfflineAudit audit) : ILocalOperatorVerifier
+    IOfflineSessionStore sessions, TrustedTime clock, OfflineLimits limits, IOfflineAudit audit,
+    SecurityAuditRecorder? securityAudit = null) : ILocalOperatorVerifier
 {
-    private sealed record Pending(string Token, OfflineGrant Grant, DateTimeOffset Expires, string Message);
-    private readonly ConcurrentDictionary<string, Pending> challenges = new(StringComparer.Ordinal);
+    private sealed record Pending(string Token, DateTimeOffset Expires, string Message, bool Used);
+    private readonly object challengeGate = new();
+    private readonly Dictionary<string, Pending> challenges = new(StringComparer.Ordinal);
     private static string RandomId() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
-
-    public LocalChallenge Create(string grant)
+    private void Record(SecurityAuditEventType type, Guid? correlation, AuditReason reason = AuditReason.None, OfflineGrant? grant = null)
     {
-        var correlation = Guid.NewGuid().ToString("N");
-        try
+        var actor = grant is null ? AuditActor.Anonymous() :
+            AuditActor.Offline(grant.Operator.Issuer, grant.Operator.Subject, grant.EdgeId);
+        var context = SecurityAuditContext.Create(AuditSource.OfflineSecurity, actor);
+        if (correlation is Guid id && id != Guid.Empty) context = context with { CorrelationId = id };
+        if (grant is not null) context = context with { ResourceId = grant.GrantId.ToString("D") };
+        securityAudit?.TryWrite(type, context, reason);
+    }
+    private void Log(string name, Guid correlation, string? reason = null)
+    {
+        try { audit.Write(name, correlation.ToString("N"), reason); } catch (Exception) { }
+    }
+    public LocalChallenge Create(string grant, Guid? correlationId = null)
+    {
+        var correlation = correlationId ?? Guid.NewGuid();
+        OfflineGrant valid;
+        try { valid = validator.Validate(grant); }
+        catch (OfflineDenied e)
         {
-            var valid = validator.Validate(grant);
-            var now = clock.Now();
-            foreach (var item in challenges.Where(p => p.Value.Expires <= now)) challenges.TryRemove(item.Key, out _);
+            Record(SecurityAuditEventType.OfflineGrantRejected, correlation, e.Message == "clock-regression" ? AuditReason.ClockRegression : AuditReason.InvalidGrant);
+            if (e.Message == "clock-regression") Record(SecurityAuditEventType.OfflineClockRegression, correlation, AuditReason.ClockRegression);
+            Log("grant.rejected", correlation, e.Message);
+            throw;
+        }
+        var now = clock.Now();
+        lock (challengeGate)
+        {
+            foreach (var item in challenges.Where(p => p.Value.Expires <= now).Select(p => p.Key).ToArray()) challenges.Remove(item);
             if (challenges.Count >= 1024) throw new OfflineDenied("challenge-capacity");
             var id = RandomId();
             var expires = now + limits.ChallengeLifetime;
@@ -35,18 +57,30 @@ public sealed class OfflineRuntime(GrantValidator validator, ITrustedStateStore 
                 purpose = "junina-local-proof-v1", challenge = id, nonce = RandomId(), valid.GrantId,
                 valid.Operator, valid.EdgeId, valid.CredentialId, expires
             }));
-            if (!challenges.TryAdd(id, new(grant, valid, expires, message))) throw new OfflineDenied("challenge-collision");
+            challenges.Add(id, new(grant, expires, message, false));
             return new(id, message, expires);
         }
-        catch (OfflineDenied e) { audit.Write("grant.rejected", correlation, e.Message); throw; }
     }
 
-    public string Complete(string challengeId, string signature)
+    public string Complete(string challengeId, string signature, Guid? correlationId = null)
     {
+        var correlation = correlationId ?? Guid.NewGuid();
         try
         {
-            if (!challenges.TryRemove(challengeId, out var pending) || clock.Now() >= pending.Expires)
-                throw new OfflineDenied("challenge-expired-or-used");
+            Pending pending;
+            lock (challengeGate)
+            {
+                if (!challenges.TryGetValue(challengeId, out var found))
+                    throw new OfflineDenied("challenge-expired-or-used");
+                if (found.Used)
+                {
+                    Record(SecurityAuditEventType.OfflineChallengeReplay, correlation, AuditReason.ChallengeUsed);
+                    throw new OfflineDenied("challenge-expired-or-used");
+                }
+                challenges[challengeId] = found with { Used = true };
+                pending = found;
+            }
+            if (clock.Now() >= pending.Expires) throw new OfflineDenied("challenge-expired-or-used");
             var grant = validator.Validate(pending.Token);
             var op = state.Read()!.Operators.Single(o => o.Identity == grant.Operator);
             try
@@ -67,44 +101,66 @@ public sealed class OfflineRuntime(GrantValidator validator, ITrustedStateStore 
             var session = new LocalSession(RandomId(), grant, end, now);
             grants.Put(pending.Token, grant);
             sessions.Put(session);
-            audit.Write("authentication.approved", grant.GrantId.ToString("N"));
-            audit.Write("session.started", grant.GrantId.ToString("N"));
+            Record(SecurityAuditEventType.OfflineAuthenticationSucceeded, correlation, grant: grant);
+            Record(SecurityAuditEventType.OfflineSessionCreated, correlation, grant: grant);
+            Log("authentication.approved", correlation);
             return session.Id;
         }
-        catch (OfflineDenied e) { audit.Write("authentication.denied", Guid.NewGuid().ToString("N"), e.Message); throw; }
+        catch (OfflineDenied e)
+        {
+            Record(SecurityAuditEventType.OfflineAuthenticationFailed, correlation, AuditReason.InvalidProof);
+            Log("authentication.denied", correlation, e.Message);
+            throw;
+        }
     }
 
-    public OfflineGrant Authorize(string sessionId, string permission)
+    public OfflineGrant AuthenticateSession(string sessionId, Guid? correlationId = null)
     {
+        var correlation = correlationId ?? Guid.NewGuid();
         var session = sessions.Find(sessionId) ?? throw new OfflineDenied("unknown-session");
         try
         {
             var token = grants.Find(session.Grant.GrantId) ?? throw new OfflineDenied("grant-missing");
             var grant = validator.Validate(token);
             var now = clock.Now();
-            if (!OfflineFormat.Known(permission) || !grant.Permissions.Contains(permission, StringComparer.Ordinal))
-                throw new OfflineDenied("permission-denied");
             if (!sessions.Touch(sessionId, now, limits.IdleMaximum, out _))
-            {
-                audit.Write("session.expired", grant.GrantId.ToString("N"));
                 throw new OfflineDenied("session-expired");
-            }
             return grant;
         }
         catch (OfflineDenied e)
         {
-            if (e.Message != "permission-denied") sessions.Remove(sessionId);
-            if (e.Message == "clock-regression") audit.Write("clock.regression", session.Grant.GrantId.ToString("N"));
-            if (e.Message is "invalid-time" or "session-expired") audit.Write("session.expired", session.Grant.GrantId.ToString("N"));
-            audit.Write("permission.denied", session.Grant.GrantId.ToString("N"), e.Message);
+            sessions.Remove(sessionId);
+            if (e.Message == "clock-regression")
+                Record(SecurityAuditEventType.OfflineClockRegression, correlation, AuditReason.ClockRegression);
+            if (e.Message is "invalid-time" or "session-expired")
+                Record(SecurityAuditEventType.OfflineSessionExpired, correlation, AuditReason.Expired, session.Grant);
+            Log("session.invalidated", correlation, e.Message);
             throw;
         }
     }
 
-    public void End(string sessionId)
+    public OfflineGrant Authorize(string sessionId, string permission, Guid? correlationId = null)
+    {
+        var grant = AuthenticateSession(sessionId, correlationId);
+        if (!OfflineFormat.Known(permission) || !grant.Permissions.Contains(permission, StringComparer.Ordinal))
+        {
+            var correlation = correlationId ?? Guid.NewGuid();
+            Record(SecurityAuditEventType.OfflinePermissionDenied, correlation, AuditReason.PermissionDenied, grant);
+            Log("permission.denied", correlation);
+            throw new OfflineDenied("permission-denied");
+        }
+        return grant;
+    }
+
+    public void End(string sessionId, Guid? correlationId = null)
     {
         var session = sessions.Find(sessionId);
         sessions.Remove(sessionId);
-        if (session is not null) audit.Write("session.ended", session.Grant.GrantId.ToString("N"));
+        if (session is not null)
+        {
+            var correlation = correlationId ?? Guid.NewGuid();
+            Record(SecurityAuditEventType.OfflineSessionEnded, correlation, grant: session.Grant);
+            Log("session.ended", correlation);
+        }
     }
 }

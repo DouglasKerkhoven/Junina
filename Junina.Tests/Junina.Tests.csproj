@@ -21,6 +21,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\curitibano.microservico.junina.csproj" />
+    <ProjectReference Include="..\Junina.SecurityAudit\Junina.SecurityAudit.csproj" />
+    <ProjectReference Include="..\Junina.OfflineEdge\Junina.OfflineEdge.csproj" />
     <ProjectReference Include="..\Junina.OfflineSecurity\Junina.OfflineSecurity.csproj" />
     <ProjectReference Include="..\Junina.OfflineCloud\Junina.OfflineCloud.csproj" />
     <ProjectReference Include="..\Junina.DatabaseTools\Junina.DatabaseTools.csproj" ReferenceOutputAssembly="false" />

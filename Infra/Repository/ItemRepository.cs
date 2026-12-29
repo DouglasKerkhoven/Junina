@@ -35,16 +35,20 @@ namespace curitibano.microservico.junina.Infra.Repository
             await _context.SaveChangesAsync();
         }
 
-        public async Task<bool> Desativar(int id)
+        public async Task<bool> Desativar(int id) => await DesativarComResultado(id) != ItemDeactivationResult.Missing;
+
+        public async Task<ItemDeactivationResult> DesativarComResultado(int id)
         {
-            var item = await _context.Itens.FirstOrDefaultAsync(x => x.Id == id);
-            if (item is null) return false;
-            if (item.Ativo)
-            {
-                item.Ativo = false;
-                await _context.SaveChangesAsync();
-            }
-            return true;
+            var changed = await _context.Itens.Where(x => x.Id == id && x.Ativo)
+                .ExecuteUpdateAsync(update => update.SetProperty(x => x.Ativo, false));
+            if (changed == 1) return ItemDeactivationResult.Deactivated;
+            return await _context.Itens.AnyAsync(x => x.Id == id)
+                ? ItemDeactivationResult.AlreadyInactive : ItemDeactivationResult.Missing;
         }
     }
+}
+
+namespace curitibano.microservico.junina.Infra.Repository
+{
+    public enum ItemDeactivationResult { Missing, AlreadyInactive, Deactivated }
 }

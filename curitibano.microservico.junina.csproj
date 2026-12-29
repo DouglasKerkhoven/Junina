@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Junina.OfflineSecurity/**;Junina.OfflineCloud/**;Junina.OfflineEdge/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Junina.OfflineSecurity/**;Junina.OfflineCloud/**;Junina.OfflineEdge/**;Junina.SecurityAudit/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="Junina.SecurityAudit/Junina.SecurityAudit.csproj" />
     <Compile Remove="Junina.Tests/**/*.cs" />
     <Compile Remove="Junina.DatabaseTools/**/*.cs" />
   </ItemGroup>

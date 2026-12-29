@@ -1,4 +1,5 @@
 using curitibano.microservico.junina.Security;
+using Junina.SecurityAudit;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -72,7 +73,7 @@ public sealed class ApiAuthenticationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    public sealed class AuthFactory(IPermissionResolver? resolver = null, IEdgeRegistry? edgeRegistry = null) : WebApplicationFactory<Program>
+    public sealed class AuthFactory(IPermissionResolver? resolver = null, IEdgeRegistry? edgeRegistry = null, ISecurityAuditStore? auditStore = null) : WebApplicationFactory<Program>
     {
         private const string Issuer = "https://issuer.test";
         private const string Audience = "junina-api";
@@ -94,7 +95,8 @@ public sealed class ApiAuthenticationTests
                     options.MetadataAddress = null;
                     options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
                         new OpenIdConnectConfiguration { Issuer = Issuer });
-                    options.Events = new JwtBearerEvents { OnTokenValidated = edge ? ApiSecurity.ValidateEdgeClient : ApiSecurity.ValidateHumanClient };
+                    options.Events.OnMessageReceived = _ => Task.CompletedTask;
+                    options.Events.OnTokenValidated = edge ? ApiSecurity.ValidateEdgeClient : ApiSecurity.ValidateHumanClient;
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuer = true,
@@ -113,6 +115,11 @@ public sealed class ApiAuthenticationTests
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o => ConfigureTestJwt(o, false));
                 services.PostConfigure<JwtBearerOptions>(EdgePermissions.Scheme, o => ConfigureTestJwt(o, true));
 
+                if (auditStore is not null)
+                {
+                    services.RemoveAll<ISecurityAuditStore>();
+                    services.AddSingleton(auditStore);
+                }
                 services.RemoveAll<IPermissionResolver>();
                 services.AddSingleton(resolver ?? new DefaultTestPermissions());
                 services.RemoveAll<DbContextOptions<JuninaDbContext>>();

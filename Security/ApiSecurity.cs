@@ -9,7 +9,17 @@ public static class ApiSecurity
     {
         var clients = context.HttpContext.RequestServices.GetRequiredService<HumanClientPolicy>();
         if (context.Principal is null || !clients.Allows(TokenClient.From(context.Principal)))
+        {
+            RequestAudit.RejectedToken(context.HttpContext, false);
             context.Fail("Client is not authorized for human authentication.");
+        }
+        else if (AuthenticatedIdentity.From(context.Principal) is { } identity)
+        {
+            var recorder = context.HttpContext.RequestServices.GetRequiredService<Junina.SecurityAudit.SecurityAuditRecorder>();
+            var audit = RequestAudit.Context(context.HttpContext,
+                Junina.SecurityAudit.AuditActor.Human(identity.Issuer, identity.Subject));
+            recorder.TryWrite(Junina.SecurityAudit.SecurityAuditEventType.TokenValidated, audit);
+        }
         return Task.CompletedTask;
     }
 
@@ -18,7 +28,10 @@ public static class ApiSecurity
         var clients = context.HttpContext.RequestServices.GetRequiredService<HumanClientPolicy>();
         var identity = context.Principal is null ? null : EdgeIdentity.From(context.Principal);
         if (identity is null || clients.Allows(identity.ClientId))
+        {
+            RequestAudit.RejectedToken(context.HttpContext, true);
             context.Fail("A distinct registered device identity is required.");
+        }
         return Task.CompletedTask;
     }
 
@@ -59,6 +72,11 @@ public static class ApiSecurity
             };
             options.Events = new JwtBearerEvents
             {
+                OnAuthenticationFailed = context =>
+                {
+                    RequestAudit.RejectedToken(context.HttpContext, edge);
+                    return Task.CompletedTask;
+                },
                 OnMessageReceived = context =>
                 {
                     if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(expectedAudience))
