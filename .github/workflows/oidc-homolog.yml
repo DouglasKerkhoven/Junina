@@ -107,6 +107,16 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/edge_tests.py
+      - name: Run browser checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/browser_tests.py
+      - name: Run real OIDC and API checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/oidc_tests.py
       - name: Start isolated offline laboratory
         run: >-
           docker compose --env-file homologation/.work/runtime.env
@@ -118,16 +128,6 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/offline_tests.py
-      - name: Run browser checks
-        env:
-          HOME: ${{ github.workspace }}/homologation/.work/browser-home
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
-        run: homologation/.work/venv/bin/python homologation/browser_tests.py
-      - name: Run real OIDC and API checks
-        env:
-          HOME: ${{ github.workspace }}/homologation/.work/browser-home
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
-        run: homologation/.work/venv/bin/python homologation/oidc_tests.py
       - name: Audit disposable service logs for secrets
         if: always()
         run: python3 homologation/audit_logs.py
