@@ -38,3 +38,11 @@ Ameaças consideradas incluem roubo e replay de bearer, falsificação de header
 ## Evolução
 
 Referências de cliente, empresa, estabelecimento, evento e caixa são reservadas para vínculos validados futuramente no servidor. Não são usadas como filtros de dados nem conferem acesso comercial. O domínio multiempresa, a persistência do registro, a autorização administrativa e a autenticação offline permanecem pendentes. Não foram criadas migrations.
+
+## Armazenamento futuro de credenciais
+
+No Windows, avaliar DPAPI com identidade de serviço dedicada e ACLs restritas. Para chaves assimétricas, avaliar CNG com chave não exportável e TPM quando disponível. No Linux, avaliar credenciais de serviço do systemd, arquivos com permissões mínimas fornecidos por um gerenciador de segredos e TPM2 ou PKCS#11 para chaves não exportáveis. A escolha depende do modelo de instalação e recuperação. Nenhuma dessas integrações foi implementada nesta fase.
+
+## Transições previstas
+
+O registro futuro inicia em PendingActivation. A prova autorizada e de uso único permite Active. Suspended bloqueia o acesso e pode voltar a Active mediante autorização administrativa. Revoked é terminal para a identidade registrada. A substituição ou rotação de credencial altera sua versão e exige auditoria própria. As transições administrativas e sua persistência ainda deverão ser implementadas.
