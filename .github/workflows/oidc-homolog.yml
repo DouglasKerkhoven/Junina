@@ -9,6 +9,8 @@ on:
       - "homologation/**"
       - "docs/operations/FASE_02_01_H_HOMOLOGACAO_OIDC.md"
       - ".github/workflows/oidc-homolog.yml"
+      - "docs/architecture/FASE_02_02_AUTORIZACAO_PERMISSOES.md"
+      - "docs/operations/FASE_02_02_HOMOLOGACAO_AUTORIZACAO.md"
       - "Security/**"
       - "Program.cs"
       - "curitibano.microservico.junina.csproj"

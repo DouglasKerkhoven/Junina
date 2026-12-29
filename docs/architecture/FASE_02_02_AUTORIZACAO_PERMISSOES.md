@@ -50,3 +50,9 @@ O hash idempotente inclui a identidade autenticada e o conteúdo canônico da ve
 A autorização por operação não isola dados entre clientes. A API deve permanecer restrita até existir isolamento comprovado. A futura resolução de memberships deve receber contexto de escopo validado no servidor e verificar vínculos de cliente, empresa, estabelecimento, evento, Edge e caixa. O escopo deve também participar das consultas, comandos, auditoria e chaves idempotentes. Planejar persistência de identidades externas por emissor e sujeito, concessões e vínculos por escopo, com revogação e auditoria. Nenhuma tabela ou migration foi criada nesta fase.
 
 A configuração temporária é adequada somente à homologação controlada. A persistência definitiva, gestão de concessões e isolamento multiempresa permanecem pendentes.
+
+## Homologação e segurança OIDC
+
+Os access tokens devem conter `iss` e `sub` autenticados. A configuração descartável do Keycloak inclui o mapper Subject (sub) no escopo dos clientes. O provisionamento de homologação consulta o identificador dos usuários fictícios pelo cliente administrativo descartável e grava concessões explícitas para a API. O nome de usuário só participa dessa preparação controlada. As decisões em tempo de execução usam exclusivamente o par validado.
+
+O endpoint legado de baixa exige sales.create e mantém a semântica existente sem chave idempotente. Para vendas com chave, o hash vincula conteúdo e identidade. O escopo global da chave não concede isolamento de dados entre empresas. Revogações são avaliadas antes de qualquer replay.
