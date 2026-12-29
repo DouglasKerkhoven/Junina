@@ -89,11 +89,18 @@ def main():
         api(".".join(parts), 401)
     results.case("Tampered signature rejected", tamper)
     results.case("Malformed token rejected", lambda: api("not-a-jwt", 401))
+    def user_access():
+        with sync_playwright() as p:
+            browser = launch(p)
+            try:
+                return probe_token(browser, "a")["access_token"]
+            finally:
+                browser.close()
     def rotate():
-        before = machine()
+        before = user_access()
         api(before)
         rotate_key()
-        after = machine()
+        after = user_access()
         assert token_header(before)["kid"] != token_header(after)["kid"]
         deadline = time.monotonic() + 360
         while time.monotonic() < deadline:
@@ -105,7 +112,7 @@ def main():
         raise AssertionError("Signing-key refresh did not converge")
     results.case("Signing key rotation and metadata refresh", rotate)
     def unavailable():
-        value = machine()
+        value = user_access()
         api(value)
         compose("stop", "keycloak")
         try:

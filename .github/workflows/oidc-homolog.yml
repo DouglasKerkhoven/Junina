@@ -98,6 +98,7 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/oidc_tests.py
       - name: Audit disposable service logs for secrets
+        if: always()
         run: python3 homologation/audit_logs.py
       - name: Diagnose frontend failure without exposing logs
         if: failure()
