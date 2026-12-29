@@ -4,7 +4,7 @@ import uuid
 import subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from support import API, WORK, Results, http, launch, probe_token, wait_ready
+from support import API, WORK, ISSUER, Results, http, launch, probe_token, token_claims, wait_ready
 from oidc_tests import COMPOSE
 
 results = Results("authorization")
@@ -28,8 +28,15 @@ def main():
             headers["Idempotency-Key"] = key
         with http() as session:
             response = session.request(method, API + path, headers=headers, json=body, timeout=20)
-            assert response.status_code == expected
+            if response.status_code != expected:
+                raise RuntimeError(f"status-{response.status_code}-expected-{expected}")
             return response
+
+    for user, token in tokens.items():
+        claims = token_claims(token)
+        expected_subject = f"00000000-0000-4000-8000-{ord(user) - ord('a') + 1:012d}"
+        print("identity", user, "issuer-matches", claims.get("iss") == ISSUER,
+              "subject-matches", claims.get("sub") == expected_subject)
 
     def grants():
         expected = {
@@ -40,7 +47,9 @@ def main():
         }
         for user, permissions in expected.items():
             response = request(user, "GET", "/api/me/permissions?subject=admin", 200)
-            assert set(response.json()["permissions"]) == permissions
+            actual = set(response.json()["permissions"])
+            print("grants", user, "count", len(actual), "match", actual == permissions)
+            assert actual == permissions
     results.case("Effective grants are server controlled", grants)
 
     state = {}
