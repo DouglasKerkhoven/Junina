@@ -34,9 +34,8 @@ def main():
 
     for user, token in tokens.items():
         claims = token_claims(token)
-        expected_subject = f"00000000-0000-4000-8000-{ord(user) - ord('a') + 1:012d}"
         print("identity", user, "issuer-matches", claims.get("iss") == ISSUER,
-              "subject-matches", claims.get("sub") == expected_subject)
+              "subject-present", bool(claims.get("sub")))
 
     def grants():
         expected = {

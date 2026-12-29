@@ -7,7 +7,7 @@ from support import API, ENV, ISSUER, WORK, HarnessError, Results, http, launch,
 
 results = Results("oidc")
 COMPOSE = ["docker", "compose", "--env-file", str(WORK / "runtime.env"),
-           "-p", ENV["COMPOSE_PROJECT_NAME"], "-f", str(WORK.parent / "compose.yml")]
+           "-p", ENV["COMPOSE_PROJECT_NAME"], "-f", str(WORK.parent / "compose.yml"), "-f", str(WORK / "grants.yml")]
 
 def compose(*args):
     result = subprocess.run(COMPOSE + list(args), capture_output=True, text=True)
@@ -26,7 +26,7 @@ def require(value):
 def api(token=None, expected=200):
     with http() as session:
         headers = {"Authorization": "Bearer " + token} if token else {}
-        response = session.get(API + "/api/me/permissions", headers=headers, timeout=30)
+        response = session.get(API + "/api/item", headers=headers, timeout=30)
         assert response.status_code == expected
         return response
 

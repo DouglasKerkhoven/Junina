@@ -71,23 +71,27 @@ jobs:
           mkdir -p homologation/.work/browser-home/.pki/nssdb
           certutil -N --empty-password -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb"
           certutil -A -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb" -n junina-homolog-ca -t "C,," -i homologation/.work/tls/ca.crt
+      - name: Start disposable identity provider and seed
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d keycloak seed
+      - name: Configure explicit disposable subject grants
+        run: homologation/.work/venv/bin/python homologation/configure_grants.py
       - name: Start isolated services
-        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d --build
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml -f homologation/.work/grants.yml up -d --build
       - name: Check real browser login and callback
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/browser_tests.py --smoke
-      - name: Run real authorization checks
-        env:
-          HOME: ${{ github.workspace }}/homologation/.work/browser-home
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
-        run: homologation/.work/venv/bin/python homologation/authorization_tests.py
       - name: Run browser checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/browser_tests.py
+      - name: Run real authorization checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/authorization_tests.py
       - name: Run real OIDC and API checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home

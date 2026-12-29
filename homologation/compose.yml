@@ -42,13 +42,10 @@ services:
       Authentication__Audience: junina-api
       Authorization__EnableHomologationGrants: "true"
       Authorization__HomologationGrants__0__Issuer: https://id.junina.test:8443/realms/junina-homolog
-      Authorization__HomologationGrants__0__Subject: 00000000-0000-4000-8000-000000000001
       Authorization__HomologationGrants__0__Profile: Administrador
       Authorization__HomologationGrants__1__Issuer: https://id.junina.test:8443/realms/junina-homolog
-      Authorization__HomologationGrants__1__Subject: 00000000-0000-4000-8000-000000000002
       Authorization__HomologationGrants__1__Profile: Operador
       Authorization__HomologationGrants__2__Issuer: https://id.junina.test:8443/realms/junina-homolog
-      Authorization__HomologationGrants__2__Subject: 00000000-0000-4000-8000-000000000003
       Authorization__HomologationGrants__2__Profile: Supervisor
       ConnectionStrings__Junina: Data Source=/data/junina-homolog.db;Foreign Keys=True
       Logging__LogLevel__Microsoft.AspNetCore.Authentication: Warning
