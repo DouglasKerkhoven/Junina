@@ -19,3 +19,17 @@ Use um checkout exclusivo e o procedimento Windows em `FASE_02_04_DOCKER_LOCAL.m
 ## Limitações
 
 A prova RSA usa uma credencial sintética fora do navegador. As chaves de emissão e o estado do Edge são voláteis. A proteção contra rollback de estado e relógio é experimental e perde a memória ao reiniciar. O laboratório exige sincronização após reinício. Revogações desconhecidas não podem ser aplicadas durante a desconexão. Os resultados da desconexão são evidência somente após execução real do workflow.
+
+## Evidências observadas
+
+Na revisão `bdce6058f7af145eabef27a8ea7362f26c67b02b`, os seguintes workflows concluíram com sucesso.
+
+| Validação | Resultado |
+| --- | --- |
+| [Backend CI](https://github.com/DouglasKerkhoven/Junina/actions/runs/52599115474) | 136 testes aprovados, zero falhas, incluindo 33 casos de segurança offline. |
+| [OIDC homologation](https://github.com/DouglasKerkhoven/Junina/actions/runs/52599115461) | 40 cenários offline, 15 OIDC, 9 Edge, 11 de autorização, 15 Playwright e 2 smoke aprovados. Auditoria de logs aprovada. |
+| [Frontend CI](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/52532685610) | 48 testes aprovados no SHA fixado do frontend. |
+
+O teste offline confirmou a perda de conectividade Cloud e OIDC no Edge após desconexão da rede padrão, autenticação por prova local, negação de permissão, expiração simulada, reconexão, revogação e rotação. A execução anterior `52598490587` revelou um erro de permissão no arquivo sintético de credencial durante o teste de negação. A correção foi validada na execução acima.
+
+O encaminhador TCP preserva o acesso do host ao Edge durante o isolamento. O teste verifica também as redes reais do container. Os resultados de CI não comprovam segurança contra controle administrativo do host.

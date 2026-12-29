@@ -59,3 +59,7 @@ Eventos estruturados usam identificadores de correlação e motivos curtos. A ho
 Os resultados de validação são registrados no workflow Backend CI e no workflow OIDC homologation. O procedimento e os cenários de desconexão constam em `FASE_02_04_HOMOLOGACAO_OFFLINE.md`. A aprovação técnica depende dos workflows concluídos com sucesso.
 
 A integração futura com o runtime Edge deverá definir policies comerciais, cadastro e recuperação de credenciais, armazenamento protegido, limites operacionais e autorização por recurso. O domínio multiempresa deverá estabelecer os vínculos reais de tenant, empresa, estabelecimento e evento antes de qualquer uso dessas referências. Licenciamento e sincronização comercial terão contratos próprios e não estão habilitados aqui.
+
+## Resultado técnico observado
+
+O [Backend CI](https://github.com/DouglasKerkhoven/Junina/actions/runs/52599115474) aprovou 136 testes, incluindo 33 casos novos de segurança offline. A [homologação OIDC](https://github.com/DouglasKerkhoven/Junina/actions/runs/52599115461) aprovou 40 cenários offline e as verificações anteriores. O [CI do frontend fixado](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/52532685610) aprovou 48 testes. A evidência corresponde ao commit `bdce6058f7af145eabef27a8ea7362f26c67b02b`. A aprovação de produto permanece sujeita à revisão explícita.
