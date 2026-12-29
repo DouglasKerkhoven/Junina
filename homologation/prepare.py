@@ -77,6 +77,10 @@ def realm(name, env):
             "name": "profile", "protocol": "openid-connect",
             "attributes": {"include.in.token.scope": "true"},
             "protocolMappers": [{
+                "name": "Subject (sub)", "protocol": "openid-connect",
+                "protocolMapper": "oidc-sub-mapper",
+                "config": {"access.token.claim": "true", "introspection.token.claim": "true"}
+            }, {
                 "name": "preferred_username", "protocol": "openid-connect",
                 "protocolMapper": "oidc-usermodel-property-mapper",
                 "config": {"user.attribute": "username", "claim.name": "preferred_username",
