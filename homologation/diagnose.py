@@ -6,6 +6,7 @@ import json
 import ssl
 import urllib.request
 import urllib.error
+import socket
 from pathlib import Path
 
 home = Path(__file__).resolve().parent
@@ -30,12 +31,18 @@ for service in ("api", "frontend", "keycloak"):
     found = sorted(set(x for pattern in patterns for x in re.findall(pattern, data, re.I)))
     print(service, "affected fields:", ", ".join(found) or "none")
 
-# Only status codes, exception types and fixed markers are printed.
-for label, url in (("api", "https://localhost:7444/api/item"),
+# Do not print response bodies, URLs with query parameters, or service logs.
+original_getaddrinfo = socket.getaddrinfo
+def local_dns(host, *args, **kwargs):
+    return original_getaddrinfo("127.0.0.1" if host == "id.junina.test" else host, *args, **kwargs)
+socket.getaddrinfo = local_dns
+context = ssl.create_default_context(cafile=str(home / ".work/tls/ca.crt"))
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context))
+for label, url in (("issuer", "https://id.junina.test:8443/realms/junina-homolog/.well-known/openid-configuration"),
+                   ("api", "https://localhost:7444/api/item"),
                    ("frontend", "https://localhost:7443/account/signed-out")):
     try:
-        context = ssl.create_default_context(cafile=str(home / ".work/tls/ca.crt"))
-        with urllib.request.urlopen(url, context=context, timeout=5) as response:
+        with opener.open(url, timeout=5) as response:
             print(label, "probe status:", response.status)
     except urllib.error.HTTPError as exc:
         print(label, "probe status:", exc.code)

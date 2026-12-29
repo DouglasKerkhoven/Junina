@@ -98,7 +98,7 @@ def realm(name, env):
             "username": "operador-" + letter, "enabled": True, "emailVerified": True,
             "email": "operador-" + letter + "@example.test", "firstName": "Operador", "lastName": letter.upper(),
             "credentials": [{"type": "password", "value": env["USER_" + letter.upper() + "_PASSWORD"], "temporary": False}]
-        } for index, letter in enumerate("abcd", 1)]
+        } for index, letter in enumerate("abcd", 1 if name == "junina-homolog" else 11)]
     }
 
 def main():
