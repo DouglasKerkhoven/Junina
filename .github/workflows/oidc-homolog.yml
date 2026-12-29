@@ -75,8 +75,10 @@ jobs:
         run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d keycloak seed
       - name: Configure explicit disposable subject grants
         run: homologation/.work/venv/bin/python homologation/configure_grants.py
+      - name: Confirm disposable seed completed
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml wait seed
       - name: Start isolated services
-        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml -f homologation/.work/grants.yml up -d --build
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml -f homologation/.work/grants.yml up -d --build --no-deps api frontend
       - name: Check real browser login and callback
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
