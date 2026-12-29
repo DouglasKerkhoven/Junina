@@ -10,8 +10,10 @@ env = dict(line.split("=", 1) for line in envfile.read_text().splitlines() if "=
 project = env.get("COMPOSE_PROJECT_NAME", "")
 if not re.fullmatch(r"junina-h-[0-9a-f]{16}", project):
     raise SystemExit("Unrecognized disposable project")
-result = subprocess.run(["docker", "compose", "--env-file", str(envfile), "-p", project,
-                         "-f", str(home / "compose.yml"), "logs", "--no-color"],
+compose = ["docker", "compose", "--env-file", str(envfile), "-p", project, "-f", str(home / "compose.yml")]
+if (home / ".work/offline-grants.yml").is_file():
+    compose += ["-f", str(home / ".work/grants.yml"), "-f", str(home / "compose.offline.yml"), "-f", str(home / ".work/offline-grants.yml")]
+result = subprocess.run(compose + ["logs", "--no-color"],
                         capture_output=True, text=True)
 if result.returncode:
     raise SystemExit("Unable to read disposable service logs")

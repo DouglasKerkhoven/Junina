@@ -1,0 +1,51 @@
+services:
+  offline-cloud:
+    build:
+      context: ./.work/stage/offline
+      dockerfile: Dockerfile
+      target: cloud
+    environment:
+      ASPNETCORE_ENVIRONMENT: Homologation
+      ASPNETCORE_URLS: https://+:7446
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /tls/server.crt
+      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /tls/server.key
+      OfflineLab__Enabled: "true"
+      OfflineLab__Authority: https://id.junina.test:8443/realms/junina-homolog
+      OfflineLab__ControlFile: /control/state.json
+      OfflineLab__OperatorPublicKey: /offline/operator.pub
+      OfflineLab__EdgeId: 10000000-0000-4000-8000-000000000002
+      NO_PROXY: id.junina.test,offline-cloud,localhost,127.0.0.1
+    ports:
+      - "127.0.0.1:${OFFLINE_CLOUD_PORT:-7446}:7446"
+    volumes:
+      - ./.work/tls:/tls:ro
+      - ./.work/offline/control:/control:ro
+      - ./.work/offline/operator.pub:/offline/operator.pub:ro
+    networks: [default]
+  offline-edge:
+    build:
+      context: ./.work/stage/offline
+      dockerfile: Dockerfile
+      target: edge
+    environment:
+      ASPNETCORE_ENVIRONMENT: Homologation
+      ASPNETCORE_URLS: https://+:7445
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /tls/server.crt
+      ASPNETCORE_Kestrel__Certificates__Default__KeyPath: /tls/server.key
+      OfflineLab__Enabled: "true"
+      OfflineLab__Authority: https://id.junina.test:8443/realms/junina-homolog
+      OfflineLab__Cloud: https://offline-cloud:7446/
+      OfflineLab__EdgeId: 10000000-0000-4000-8000-000000000002
+      OfflineLab__SecretFile: /offline/edge-secret
+      OfflineLab__ClockOffsetFile: /clock/offset
+      NO_PROXY: id.junina.test,offline-cloud,localhost,127.0.0.1
+    ports:
+      - "127.0.0.1:${OFFLINE_EDGE_PORT:-7445}:7445"
+    volumes:
+      - ./.work/tls:/tls:ro
+      - ./.work/offline/edge-secret:/offline/edge-secret:ro
+      - ./.work/offline/clock:/clock:ro
+    networks: [default, offline-only]
+networks:
+  offline-only:
+    internal: true

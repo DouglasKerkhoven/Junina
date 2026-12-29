@@ -1,0 +1,17 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish Junina.OfflineCloud/Junina.OfflineCloud.csproj -c Release -o /cloud \
+ && dotnet publish Junina.OfflineEdge/Junina.OfflineEdge.csproj -c Release -o /edge
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
+USER root
+COPY ca.crt /usr/local/share/ca-certificates/junina-homolog.crt
+RUN update-ca-certificates
+WORKDIR /app
+USER app
+FROM runtime AS cloud
+COPY --from=build /cloud .
+ENTRYPOINT ["dotnet", "Junina.OfflineCloud.dll"]
+FROM runtime AS edge
+COPY --from=build /edge .
+ENTRYPOINT ["dotnet", "Junina.OfflineEdge.dll"]

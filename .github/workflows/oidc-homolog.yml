@@ -17,6 +17,10 @@ on:
       - "Infra/**"
       - "Junina.Tests/**"
       - "docs/architecture/FASE_02_03_IDENTIDADE_EDGE.md"
+      - "Junina.OfflineSecurity/**"
+      - "Junina.OfflineCloud/**"
+      - "Junina.OfflineEdge/**"
+      - "docs/architecture/FASE_02_04_SEGURANCA_OFFLINE.md"
       - "Security/**"
       - "Program.cs"
       - "curitibano.microservico.junina.csproj"
@@ -31,7 +35,7 @@ concurrency:
 jobs:
   homolog:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Check out backend source without databases
         uses: actions/checkout@v7
@@ -47,6 +51,9 @@ jobs:
             /Infra/
             /Migrations/
             /Security/
+            /Junina.OfflineSecurity/
+            /Junina.OfflineCloud/
+            /Junina.OfflineEdge/
             /homologation/
             /.github/
       - name: Check out pinned frontend source
@@ -100,6 +107,17 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/edge_tests.py
+      - name: Start isolated offline laboratory
+        run: >-
+          docker compose --env-file homologation/.work/runtime.env
+          -f homologation/compose.yml -f homologation/.work/grants.yml
+          -f homologation/compose.offline.yml -f homologation/.work/offline-grants.yml
+          up -d --build --no-deps offline-cloud offline-edge
+      - name: Verify real offline isolation and recovery
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/offline_tests.py
       - name: Run browser checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home

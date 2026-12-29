@@ -42,6 +42,46 @@ def stage(repo, destination, kind):
     shutil.copyfile(HERE / ("Dockerfile." + ("api" if kind == "api" else "frontend")), destination / "Dockerfile")
     shutil.copyfile(WORK / "tls/ca.crt", destination / "ca.crt")
 
+def stage_offline():
+    destination = WORK / "stage/offline"
+    names = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z"]).decode().split("\0")
+    for name in names:
+        rel = Path(name)
+        if not name or not name.startswith(("Junina.OfflineSecurity/", "Junina.OfflineCloud/", "Junina.OfflineEdge/")):
+            continue
+        if rel.is_absolute() or ".." in rel.parts or any(p in {"bin", "obj"} for p in rel.parts):
+            continue
+        if rel.suffix not in {".cs", ".csproj"}:
+            continue
+        src = ROOT / rel
+        if src.is_symlink() or not src.is_file():
+            raise RuntimeError("Unexpected offline source entry")
+        target = destination / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, target)
+    shutil.copyfile(HERE / "Dockerfile.offline", destination / "Dockerfile")
+    shutil.copyfile(WORK / "tls/ca.crt", destination / "ca.crt")
+
+def prepare_offline(env, private):
+    offline = WORK / "offline"
+    (offline / "control").mkdir(parents=True)
+    (offline / "clock").mkdir()
+    run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:3072",
+         "-out", str(private / "operator.key")])
+    os.chmod(private / "operator.key", 0o600)
+    run(["openssl", "pkey", "-in", str(private / "operator.key"), "-pubout", "-out", str(private / "operator.pub")])
+    import base64
+    pem = (private / "operator.pub").read_text().splitlines()
+    (offline / "operator.pub").write_text(base64.b64encode(base64.b64decode("".join(pem[1:-1]))).decode())
+    (offline / "edge-secret").write_text(env["EDGE_B_SECRET"])
+    os.chmod(offline / "edge-secret", 0o444)
+    (offline / "clock/offset").write_text("0")
+    (offline / "control/state.json").write_text(json.dumps({
+        "Version": 1, "AuthorizationVersion": 1, "KeyVersion": 1, "RemovePrevious": False,
+        "EdgeActive": True, "OperatorRevoked": False, "RevokedGrants": [], "RevokedKeys": []
+    }))
+    stage_offline()
+
 def client(client_id, secret=None, probe=False, machine=False):
     attributes = {"access.token.header.type.rfc9068": "true"}
     if not machine:
@@ -124,7 +164,8 @@ def main():
     frontend = args.frontend.resolve()
     if WORK.exists() or WORK.is_symlink():
         raise SystemExit("Workspace already exists. Run cleanup.py first.")
-    for port in (7443, 7444, 8443):
+    for port in (7443, 7444, int(os.environ.get("OFFLINE_EDGE_PORT", "7445")),
+                 int(os.environ.get("OFFLINE_CLOUD_PORT", "7446")), 8443):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", port))
     WORK.mkdir(mode=0o700)
@@ -140,7 +181,7 @@ def main():
     run(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes",
          "-subj", "/CN=localhost", "-keyout", str(tls / "server.key"), "-out", str(private / "server.csr")])
     ext = private / "extensions.cnf"
-    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,DNS:id.junina.test,DNS:api,DNS:frontend,IP:127.0.0.1\n")
+    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,DNS:id.junina.test,DNS:api,DNS:frontend,DNS:offline-cloud,DNS:offline-edge,IP:127.0.0.1\n")
     run(["openssl", "x509", "-req", "-in", str(private / "server.csr"),
          "-CA", str(tls / "ca.crt"), "-CAkey", str(private / "ca.key"), "-CAcreateserial",
          "-days", "7", "-extfile", str(ext), "-out", str(tls / "server.crt")])
@@ -157,6 +198,7 @@ def main():
         (WORK / "realm" / (name + "-realm.json")).write_text(json.dumps(realm(name, env)))
     stage(ROOT, WORK / "stage/api", "api")
     stage(frontend, WORK / "stage/frontend", "frontend")
+    prepare_offline(env, private)
     print("Disposable workspace prepared. No database files were copied.")
 
 if __name__ == "__main__":

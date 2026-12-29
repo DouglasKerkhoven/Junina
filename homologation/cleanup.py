@@ -17,7 +17,9 @@ env = dict(line.split("=", 1) for line in envfile.read_text().splitlines() if "=
 project = env.get("COMPOSE_PROJECT_NAME", "")
 if not re.fullmatch(r"junina-h-[0-9a-f]{16}", project):
     raise SystemExit("Refusing cleanup of an unrecognized Compose project")
-subprocess.run(["docker", "compose", "--env-file", str(envfile), "-p", project,
-                "-f", str(here / "compose.yml"), "down", "--volumes", "--remove-orphans"], check=True)
+compose = ["docker", "compose", "--env-file", str(envfile), "-p", project, "-f", str(here / "compose.yml")]
+if (work / "offline-grants.yml").is_file():
+    compose += ["-f", str(work / "grants.yml"), "-f", str(here / "compose.offline.yml"), "-f", str(work / "offline-grants.yml")]
+subprocess.run(compose + ["down", "--volumes", "--remove-orphans"], check=True)
 shutil.rmtree(work)
 print("Disposable Compose project and workspace removed.")

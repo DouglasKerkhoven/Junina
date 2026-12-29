@@ -34,6 +34,8 @@ def main():
             if len(users) != 1 or users[0]["username"] != "operador-" + letter:
                 raise RuntimeError("Unexpected disposable user inventory")
             subject = str(uuid.UUID(users[0]["id"]))
+            if letter == "a":
+                operator_subject = subject
             grants.append(f"      Authorization__HomologationGrants__{index}__Subject: {subject}")
         grants.append('      Edge__EnableHomologationRegistry: "true"')
         for index, letter in enumerate("abc"):
@@ -48,6 +50,8 @@ def main():
                 + clients[0]["id"] + "/service-account-user", headers=headers, timeout=20)
             service.raise_for_status()
             subject = str(uuid.UUID(service.json()["id"]))
+            if letter == "b":
+                edge_subject = subject
             values = {
                 "EdgeId": f"10000000-0000-4000-8000-{index + 1:012d}",
                 "Issuer": ISSUER, "Subject": subject, "ClientId": client_id,
@@ -63,7 +67,14 @@ def main():
     with target.open("x", encoding="utf-8") as output:
         os.chmod(target, 0o600)
         output.write("\n".join(grants) + "\n")
-    print("Configured three explicit disposable subject grants.")
+    offline = WORK / "offline-grants.yml"
+    with offline.open("x", encoding="utf-8") as output:
+        os.chmod(offline, 0o600)
+        output.write("services:\n  offline-cloud:\n    environment:\n")
+        for name, value in {"OperatorIssuer": ISSUER, "OperatorSubject": operator_subject,
+                            "EdgeSubject": edge_subject}.items():
+            output.write(f"      OfflineLab__{name}: {json.dumps(value)}\n")
+    print("Configured explicit disposable subject grants.")
 
 if __name__ == "__main__":
     main()
