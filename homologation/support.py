@@ -30,7 +30,7 @@ def http():
 
 def wait_ready():
     with http() as session:
-        for _ in range(120):
+        for _ in range(60):
             try:
                 response = session.get(ISSUER + "/.well-known/openid-configuration", timeout=3)
                 api = session.get(API + "/api/item", timeout=3)

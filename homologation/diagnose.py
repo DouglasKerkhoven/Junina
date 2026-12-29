@@ -20,7 +20,7 @@ phrases = ("Invalid parameter", "Missing parameter", "Invalid redirect uri", "In
            "Client not found", "Failed to authenticate client", "Request not allowed")
 fields = r"(redirect_uri|client_id|client_secret|response_type|code_challenge_method|code_challenge|scope|request_uri|nonce|state|client_assertion)"
 for service in ("api", "frontend", "keycloak"):
-    p = subprocess.run(["docker", "compose", "--env-file", str(env), "-f", str(home / "compose.yml"),
+    p = subprocess.run(["docker", "compose", "--env-file", str(env), "-p", next(line.split("=", 1)[1] for line in env.read_text().splitlines() if line.startswith("COMPOSE_PROJECT_NAME=")), "-f", str(home / "compose.yml"),
                         "logs", "--no-color", service], capture_output=True, text=True)
     data = p.stdout + p.stderr
     print(service, "exception types:", ", ".join(sorted(set(re.findall(r"\b[A-Za-z][A-Za-z0-9]*Exception\b", data)))) or "none")
@@ -31,7 +31,22 @@ for service in ("api", "frontend", "keycloak"):
     found = sorted(set(x for pattern in patterns for x in re.findall(pattern, data, re.I)))
     print(service, "affected fields:", ", ".join(found) or "none")
 
-# Do not print response bodies, URLs with query parameters, or service logs.
+    print(service, "log command exit:", p.returncode, "bytes:", len(data))
+    markers = ("Failed to start", "Failed to import", "Import finished", "Realm import", "already exists",
+               "Listening on", "started in", "ERROR", "Permission denied", "address already in use",
+               "duplicate key", "invalid UUID", "Connection refused", "Failed to connect")
+    print(service, "startup markers:", ", ".join(m for m in markers if m.lower() in data.lower()) or "none")
+
+project = next(line.split("=", 1)[1] for line in env.read_text().splitlines() if line.startswith("COMPOSE_PROJECT_NAME="))
+p = subprocess.run(["docker", "compose", "--env-file", str(env), "-p", project, "-f", str(home / "compose.yml"),
+                    "ps", "--all", "--format", "json"], capture_output=True, text=True)
+for line in p.stdout.splitlines():
+    try:
+        entry = json.loads(line)
+        print("container state:", entry.get("Service"), entry.get("State"), entry.get("ExitCode"))
+    except (ValueError, TypeError):
+        print("container state: unavailable")
+
 original_getaddrinfo = socket.getaddrinfo
 def local_dns(host, *args, **kwargs):
     return original_getaddrinfo("127.0.0.1" if host == "id.junina.test" else host, *args, **kwargs)
@@ -46,5 +61,9 @@ for label, url in (("issuer", "https://id.junina.test:8443/realms/junina-homolog
             print(label, "probe status:", response.status)
     except urllib.error.HTTPError as exc:
         print(label, "probe status:", exc.code)
+    except urllib.error.URLError as exc:
+        reason = exc.reason
+        print(label, "probe reason:", type(reason).__name__, "errno:", getattr(reason, "errno", None),
+              "verify-code:", getattr(reason, "verify_code", None))
     except Exception as exc:
         print(label, "probe exception:", type(exc).__name__)
