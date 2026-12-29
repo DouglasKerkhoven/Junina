@@ -103,7 +103,11 @@ def main():
         after = user_access()
         assert token_header(before)["kid"] != token_header(after)["kid"]
         deadline = time.monotonic() + 360
+        refresh_at = time.monotonic() + 35
         while time.monotonic() < deadline:
+            if time.monotonic() >= refresh_at:
+                after = user_access()
+                refresh_at = time.monotonic() + 35
             try:
                 api(after)
                 return
