@@ -71,7 +71,23 @@ jobs:
         run: dotnet restore curitibano.microservico.junina.sln
 
       - name: Review transitive NuGet vulnerabilities
-        run: dotnet list curitibano.microservico.junina.sln package --vulnerable --include-transitive
+        shell: bash
+        run: |
+          dotnet list curitibano.microservico.junina.sln package --vulnerable --include-transitive
+          dotnet list curitibano.microservico.junina.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/nuget-audit.json"
+          python3 - "$RUNNER_TEMP/nuget-audit.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          if not data.get("projects"):
+              raise SystemExit("NuGet audit returned no projects")
+          def high_severity(value):
+              if isinstance(value, dict):
+                  return str(value.get("severity", "")).lower() in ("high", "critical") or any(high_severity(v) for v in value.values())
+              return isinstance(value, list) and any(high_severity(v) for v in value)
+          if high_severity(data):
+              raise SystemExit("High or critical NuGet vulnerability detected")
+          print("NuGet audit: no high or critical vulnerabilities")
+          PY
 
       - name: Build solution
         run: dotnet build curitibano.microservico.junina.sln --configuration Release --no-restore
