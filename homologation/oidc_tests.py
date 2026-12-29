@@ -26,7 +26,7 @@ def require(value):
 def api(token=None, expected=200):
     with http() as session:
         headers = {"Authorization": "Bearer " + token} if token else {}
-        response = session.get(API + "/api/item", headers=headers, timeout=30)
+        response = session.get(API + "/api/me/permissions", headers=headers, timeout=30)
         assert response.status_code == expected
         return response
 

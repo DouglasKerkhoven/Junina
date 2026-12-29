@@ -1,3 +1,4 @@
+using curitibano.microservico.junina.Security;
 using MediatR;
 
 namespace curitibano.microservico.junina.Application;
@@ -6,9 +7,12 @@ public sealed class RegistrarVendaCommandHandler : IRequestHandler<RegistrarVend
 {
     private readonly RegistrarVendaService _service;
 
-    public RegistrarVendaCommandHandler(RegistrarVendaService service)
+    private readonly IHttpContextAccessor _http;
+
+    public RegistrarVendaCommandHandler(RegistrarVendaService service, IHttpContextAccessor http)
     {
         _service = service;
+        _http = http;
     }
 
     public Task<RegistrarVendaResult> Handle(RegistrarVendaCommand request, CancellationToken cancellationToken)
@@ -18,6 +22,8 @@ public sealed class RegistrarVendaCommandHandler : IRequestHandler<RegistrarVend
             throw new VendaException(StatusCodes.Status400BadRequest, "O cabeçalho Idempotency-Key é obrigatório.");
         }
 
-        return _service.RegistrarIdempotenteAsync(request, key, cancellationToken);
+        var identity = _http.HttpContext is { } context ? AuthenticatedIdentity.From(context.User) : null;
+        if (identity is null) throw new VendaException(StatusCodes.Status403Forbidden, "Identidade de venda inválida.");
+        return _service.RegistrarIdempotenteAsync(request, key, identity, cancellationToken);
     }
 }

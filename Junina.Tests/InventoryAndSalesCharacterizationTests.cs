@@ -1,3 +1,4 @@
+using curitibano.microservico.junina.Security;
 using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Domain.Entity;
 using curitibano.microservico.junina.Infra;
@@ -11,6 +12,7 @@ namespace curitibano.microservico.junina.Tests;
 
 public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
 {
+    private static readonly AuthenticatedIdentity TestActor = new("https://issuer.test", "test-user");
     private SqliteConnection _connection = null!;
     private JuninaDbContext _context = null!;
     private ItemRepository _items = null!;
@@ -279,7 +281,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
     {
         var item = await CriarItem("Milho", 4m, 8);
         var key = Guid.NewGuid();
-        var result = await new RegistrarVendaService(_context).RegistrarIdempotenteAsync(Command(2, (item.Id, 2)), key);
+        var result = await new RegistrarVendaService(_context).RegistrarIdempotenteAsync(Command(2, (item.Id, 2)), key, TestActor);
 
         Assert.False(result.Replayed);
         Assert.Equal(200, result.ResponseStatusCode);
@@ -297,8 +299,8 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         var service = new RegistrarVendaService(_context);
         var request = Command(2, (item.Id, 2));
 
-        var first = await service.RegistrarIdempotenteAsync(request, key);
-        var replay = await service.RegistrarIdempotenteAsync(request, key);
+        var first = await service.RegistrarIdempotenteAsync(request, key, TestActor);
+        var replay = await service.RegistrarIdempotenteAsync(request, key, TestActor);
 
         Assert.False(first.Replayed);
         Assert.True(replay.Replayed);
@@ -320,7 +322,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         var otherItem = await CriarItem("Pamonha", 7m, 10);
         var key = Guid.NewGuid();
         var service = new RegistrarVendaService(_context);
-        await service.RegistrarIdempotenteAsync(Command(1, (firstItem.Id, 2)), key);
+        await service.RegistrarIdempotenteAsync(Command(1, (firstItem.Id, 2)), key, TestActor);
 
         var changed = change switch
         {
@@ -328,7 +330,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
             "item" => Command(1, (otherItem.Id, 2)),
             _ => Command(1, (firstItem.Id, 3))
         };
-        var error = await Assert.ThrowsAsync<VendaException>(() => service.RegistrarIdempotenteAsync(changed, key));
+        var error = await Assert.ThrowsAsync<VendaException>(() => service.RegistrarIdempotenteAsync(changed, key, TestActor));
 
         Assert.Equal(409, error.StatusCode);
         Assert.Single(await _sales.ObterTodos());
@@ -344,8 +346,8 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         var key = Guid.NewGuid();
         var service = new RegistrarVendaService(_context);
 
-        var first = await service.RegistrarIdempotenteAsync(Command(1, (firstItem.Id, 1), (secondItem.Id, 2)), key);
-        var replay = await service.RegistrarIdempotenteAsync(Command(1, (secondItem.Id, 2), (firstItem.Id, 1)), key);
+        var first = await service.RegistrarIdempotenteAsync(Command(1, (firstItem.Id, 1), (secondItem.Id, 2)), key, TestActor);
+        var replay = await service.RegistrarIdempotenteAsync(Command(1, (secondItem.Id, 2), (firstItem.Id, 1)), key, TestActor);
 
         Assert.True(replay.Replayed);
         Assert.Equal(first.ResponseBody, replay.ResponseBody);
@@ -357,7 +359,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
     [Fact]
     public async Task VendaIdempotente_ChaveVaziaERejeitadaPeloHandler()
     {
-        var handler = new RegistrarVendaCommandHandler(new RegistrarVendaService(_context));
+        var handler = new RegistrarVendaCommandHandler(new RegistrarVendaService(_context), new Microsoft.AspNetCore.Http.HttpContextAccessor());
         var error = await Assert.ThrowsAsync<VendaException>(() =>
             handler.Handle(Command(1, (1, 1)), CancellationToken.None));
 
@@ -388,7 +390,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
             async Task<RegistrarVendaResult> Send()
             {
                 await using var context = new JuninaDbContext(options);
-                return await new RegistrarVendaService(context).RegistrarIdempotenteAsync(Command(1, (itemId, 3)), key);
+                return await new RegistrarVendaService(context).RegistrarIdempotenteAsync(Command(1, (itemId, 3)), key, TestActor);
             }
 
             var outcomes = await Task.WhenAll(Task.Run(Send), Task.Run(Send));
@@ -411,8 +413,8 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         var item = await CriarItem("Milho", 4m, 10);
         var service = new RegistrarVendaService(_context);
 
-        var first = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), Guid.NewGuid());
-        var second = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), Guid.NewGuid());
+        var first = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), Guid.NewGuid(), TestActor);
+        var second = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), Guid.NewGuid(), TestActor);
 
         Assert.False(first.Replayed);
         Assert.False(second.Replayed);
@@ -436,14 +438,14 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
             """);
 
         await Assert.ThrowsAsync<DbUpdateException>(() =>
-            service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key));
+            service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key, TestActor));
 
         Assert.Equal(5, (await _items.ObterPorId(item.Id))!.Quantidade);
         Assert.Empty(await _sales.ObterTodos());
         Assert.Empty(await _context.IdempotencyRecords.ToListAsync());
 
         await _context.Database.ExecuteSqlRawAsync("DROP TRIGGER FailIdempotentSale;");
-        var retry = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key);
+        var retry = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), key, TestActor);
         Assert.False(retry.Replayed);
         Assert.Equal(3, (await _items.ObterPorId(item.Id))!.Quantidade);
         Assert.Single(await _sales.ObterTodos());
@@ -455,7 +457,7 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
     {
         var item = await CriarItem("Milho", 4m, 1);
         var error = await Assert.ThrowsAsync<VendaException>(() =>
-            new RegistrarVendaService(_context).RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), Guid.NewGuid()));
+            new RegistrarVendaService(_context).RegistrarIdempotenteAsync(Command(1, (item.Id, 2)), Guid.NewGuid(), TestActor));
         Assert.Equal(409, error.StatusCode);
         Assert.Equal(1, (await _items.ObterPorId(item.Id))!.Quantidade);
         Assert.Empty(await _sales.ObterTodos());
@@ -564,10 +566,10 @@ public sealed class InventoryAndSalesCharacterizationTests : IAsyncLifetime
         var item = await CriarItem("Histórico idempotente", 2m, 10);
         var key = Guid.NewGuid();
         var service = new RegistrarVendaService(_context);
-        var original = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), key);
+        var original = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), key, TestActor);
         await _items.Desativar(item.Id);
 
-        var retry = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), key);
+        var retry = await service.RegistrarIdempotenteAsync(Command(1, (item.Id, 3)), key, TestActor);
 
         Assert.True(retry.Replayed);
         Assert.Equal(original.ResponseBody, retry.ResponseBody);

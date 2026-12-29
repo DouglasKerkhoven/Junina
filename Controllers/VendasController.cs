@@ -1,3 +1,5 @@
+using curitibano.microservico.junina.Security;
+using Microsoft.AspNetCore.Authorization;
 using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Infra.Repository;
 using MediatR;
@@ -19,6 +21,7 @@ public class VendasController : ControllerBase
     }
 
     [HttpPost("")]
+    [Authorize(Policy = PermissionCatalog.SalesCreate)]
     public async Task<ActionResult> PostRegistrarVenda(
         [FromBody] RegistrarVendaCommand command,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
@@ -47,6 +50,7 @@ public class VendasController : ControllerBase
     }
 
     [HttpGet("")]
+    [Authorize(Policy = PermissionCatalog.ReportsRead)]
     public async Task<ActionResult> GetItens()
     {
         var resultado = await _vendaRepository.ObterTodos();
@@ -54,6 +58,7 @@ public class VendasController : ControllerBase
     }
 
     [HttpGet("inicio/{inicio}/fim/{fim}")]
+    [Authorize(Policy = PermissionCatalog.ReportsRead)]
     public async Task<ActionResult> GetItens(DateTime inicio, DateTime fim)
     {
         var resultado = await _vendaRepository.ObterTodosPorData(inicio, fim);

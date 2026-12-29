@@ -1,3 +1,4 @@
+using curitibano.microservico.junina.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -32,6 +33,7 @@ public sealed class RegistrarVendaService
     public async Task<RegistrarVendaResult> RegistrarIdempotenteAsync(
         RegistrarVendaCommand request,
         Guid idempotencyKey,
+        AuthenticatedIdentity identity,
         CancellationToken cancellationToken = default)
     {
         ValidarEntrada(request);
@@ -40,7 +42,7 @@ public sealed class RegistrarVendaService
             throw new VendaException(StatusCodes.Status400BadRequest, "O cabeçalho Idempotency-Key deve conter um UUID não vazio.");
         }
 
-        var requestHash = CalcularHash(request);
+        var requestHash = CalcularHash(request, identity);
         for (var tentativa = 0; tentativa < MaxTentativasRecuperacao; tentativa++)
         {
             try
@@ -216,7 +218,7 @@ public sealed class RegistrarVendaService
         => exception.SqliteErrorCode is 5 or 6
             || exception.SqliteExtendedErrorCode is 1555 or 2067;
 
-    private static string CalcularHash(RegistrarVendaCommand request)
+    private static string CalcularHash(RegistrarVendaCommand request, AuthenticatedIdentity identity)
     {
         var canonical = new CanonicalVendaRequest(
             request.FormaId,
@@ -224,7 +226,8 @@ public sealed class RegistrarVendaService
                 .OrderBy(x => x.ItemId)
                 .Select(x => new CanonicalVendaItem(x.ItemId, x.Quantidade))
                 .ToArray());
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(canonical, JsonOptions);
+        // Existing unbound hashes cannot match this version and require manual reconciliation.
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new { version = 2, identity.Issuer, identity.Subject, sale = canonical }, JsonOptions);
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 

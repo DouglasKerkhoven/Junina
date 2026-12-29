@@ -1,3 +1,4 @@
+using curitibano.microservico.junina.Security;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -71,7 +72,7 @@ public sealed class ApiAuthenticationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private sealed class AuthFactory : WebApplicationFactory<Program>
+    public sealed class AuthFactory(IPermissionResolver? resolver = null) : WebApplicationFactory<Program>
     {
         private const string Issuer = "https://issuer.test";
         private const string Audience = "junina-api";
@@ -107,6 +108,8 @@ public sealed class ApiAuthenticationTests
                     };
                 });
 
+                services.RemoveAll<IPermissionResolver>();
+                services.AddSingleton(resolver ?? new DefaultTestPermissions());
                 services.RemoveAll<DbContextOptions<JuninaDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<JuninaDbContext>>();
                 var cs = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
@@ -119,16 +122,16 @@ public sealed class ApiAuthenticationTests
             });
         }
 
-        public string Token(string? failure = null)
+        public string Token(string? failure = null, string subject = "test-user", string? email = null, string? issuer = null)
         {
             if (failure == "malformed") return "invalid-token";
             using var otherKey = RSA.Create(2048);
             var key = new RsaSecurityKey(failure == "signature" ? otherKey : _rsa);
             var now = DateTime.UtcNow;
             var token = new JwtSecurityToken(
-                issuer: failure == "issuer" ? "https://other.test" : Issuer,
+                issuer: failure == "issuer" ? "https://other.test" : issuer ?? Issuer,
                 audience: failure == "audience" ? "other-api" : Audience,
-                claims: new[] { new Claim("sub", "test-user") },
+                claims: email is null ? new[] { new Claim("sub", subject) } : new[] { new Claim("sub", subject), new Claim("email", email), new Claim("role", "Administrador") },
                 notBefore: now.AddMinutes(-10),
                 expires: failure == "expired" ? now.AddMinutes(-2) : now.AddMinutes(5),
                 signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
@@ -147,4 +150,12 @@ public sealed class ApiAuthenticationTests
             }
         }
     }
+}
+
+internal sealed class DefaultTestPermissions : IPermissionResolver
+{
+    public ValueTask<IReadOnlySet<string>> ResolveAsync(AuthenticatedIdentity identity, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<IReadOnlySet<string>>(identity == new AuthenticatedIdentity("https://issuer.test", "test-user")
+            ? PermissionCatalog.Profile("Administrador")!.ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal));
 }

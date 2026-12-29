@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
 namespace curitibano.microservico.junina.Security;
@@ -59,13 +58,7 @@ public static class ApiSecurity
                 }
             });
 
-        services.AddAuthorization(options =>
-        {
-            var authenticated = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
-                .RequireAuthenticatedUser().Build();
-            options.DefaultPolicy = authenticated;
-            options.FallbackPolicy = authenticated;
-        });
+        services.AddJuninaAuthorization();
         return services;
     }
 }

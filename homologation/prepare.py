@@ -94,14 +94,11 @@ def realm(name, env):
             }]
         }],
         "users": [{
-            "username": "operador-a", "enabled": True, "emailVerified": True,
-            "email": "operador-a@example.test", "firstName": "Operador", "lastName": "A",
-            "credentials": [{"type": "password", "value": env["USER_A_PASSWORD"], "temporary": False}]
-        }, {
-            "username": "operador-b", "enabled": True, "emailVerified": True,
-            "email": "operador-b@example.test", "firstName": "Operador", "lastName": "B",
-            "credentials": [{"type": "password", "value": env["USER_B_PASSWORD"], "temporary": False}]
-        }]
+            "id": f"00000000-0000-4000-8000-00000000000{index}",
+            "username": "operador-" + letter, "enabled": True, "emailVerified": True,
+            "email": "operador-" + letter + "@example.test", "firstName": "Operador", "lastName": letter.upper(),
+            "credentials": [{"type": "password", "value": env["USER_" + letter.upper() + "_PASSWORD"], "temporary": False}]
+        } for index, letter in enumerate("abcd", 1)]
     }
 
 def main():
@@ -134,7 +131,7 @@ def main():
     # The generated workspace is private. Container users need read access to the mounted leaf key.
     os.chmod(tls / "server.key", 0o644)
     env = {"COMPOSE_PROJECT_NAME": "junina-h-" + secrets.token_hex(8)}
-    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD"):
+    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD", "USER_C_PASSWORD", "USER_D_PASSWORD"):
         env[key] = secrets.token_hex(24)
     envfile = WORK / "runtime.env"
     envfile.write_text("".join(f"{k}={v}\n" for k, v in env.items()))

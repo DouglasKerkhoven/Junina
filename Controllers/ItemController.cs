@@ -1,3 +1,5 @@
+using curitibano.microservico.junina.Security;
+using Microsoft.AspNetCore.Authorization;
 using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Infra.Repository;
 using MediatR;
@@ -19,6 +21,7 @@ public class ItemController : ControllerBase
     }
 
     [HttpPost("")]
+    [Authorize(Policy = PermissionCatalog.ItemsCreate)]
     public async Task<ActionResult> PostAdicionarItem(AdicionarItemCommand command)
     {
         try
@@ -33,6 +36,7 @@ public class ItemController : ControllerBase
     }
 
     [HttpGet("")]
+    [Authorize(Policy = PermissionCatalog.ItemsRead)]
     public async Task<ActionResult> GetItens()
     {
         var resultado = await _itemRepository.ObterTodos();
@@ -40,6 +44,7 @@ public class ItemController : ControllerBase
     }
 
     [HttpGet("id/{id}")]
+    [Authorize(Policy = PermissionCatalog.ItemsRead)]
     public async Task<ActionResult> GetItemPorId(int id)
     {
         var resultado = await _itemRepository.ObterPorId(id);
@@ -47,6 +52,7 @@ public class ItemController : ControllerBase
     }
 
     [HttpDelete("id/{id}")]
+    [Authorize(Policy = PermissionCatalog.ItemsDeactivate)]
     public async Task<ActionResult> DeleteItemPorId(int id)
     {
         var desativado = await _itemRepository.Desativar(id);
@@ -54,6 +60,7 @@ public class ItemController : ControllerBase
     }
 
     [HttpPatch("id/{id}")]
+    [Authorize(Policy = PermissionCatalog.ItemsUpdate)]
     public async Task<ActionResult> PatchItemPorId(AtualizarItemCommand command)
     {
         var resultado = await _mediator.Send(command);
@@ -61,6 +68,7 @@ public class ItemController : ControllerBase
     }
 
     [HttpPatch("baixa")]
+    [Authorize(Policy = PermissionCatalog.SalesCreate)]
     public async Task<ActionResult> PatchBaixarItemPorId(BaixarItemCommand command)
     {
         try

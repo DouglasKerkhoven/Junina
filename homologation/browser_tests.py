@@ -277,7 +277,7 @@ def main():
                 ready(page)
                 visible(page, "button:has-text('Reenviar tentativa')")
             with stage("replay-check"):
-                token = machine()
+                token = probe_token(browser, "a")["access_token"]
                 with http() as s:
                     headers = {"Authorization": "Bearer " + token}
                     before = s.get(API + "/api/vendas", headers=headers, timeout=20).json()
@@ -302,6 +302,34 @@ def main():
             visible(page, "text=Homolog Milho")
             assert "/account/login" in seen
         results.case("Frontend restart requires a new local session", restart)
+
+        def permission_navigation():
+            for user in ("b", "c", "d"):
+                context = browser.new_context()
+                try:
+                    operator = context.new_page()
+                    open_login(operator, user)
+                    operator.goto(FRONT + "/itens", wait_until="domcontentloaded")
+                    ready(operator)
+                    if user == "d":
+                        visible(operator, "text=Você não tem permissão para acessar esta página.")
+                        assert operator.get_by_role("link", name="Itens", exact=True).count() == 0
+                        continue
+                    visible(operator, "text=Homolog Milho")
+                    if user == "b":
+                        assert operator.get_by_role("button", name="Adicionar Novo Item").count() == 0
+                        assert operator.get_by_role("button", name="Desativar", exact=True).count() == 0
+                        operator.goto(FRONT + "/relatorio-vendas", wait_until="domcontentloaded")
+                        visible(operator, "text=Você não tem permissão para acessar esta página.")
+                        assert urlsplit(operator.url).hostname == "localhost"
+                    else:
+                        visible(operator, "button:has-text('Adicionar Novo Item')")
+                        assert operator.get_by_role("button", name="Desativar", exact=True).count() == 0
+                        operator.goto(FRONT + "/relatorio-vendas", wait_until="domcontentloaded")
+                        visible(operator, "text=Relatório de Vendas")
+                finally:
+                    context.close()
+        results.case("Permission menus and direct navigation for operator, supervisor and ungranted user", permission_navigation)
 
         def api_outage():
             page.goto(FRONT + "/vendas", wait_until="domcontentloaded")
