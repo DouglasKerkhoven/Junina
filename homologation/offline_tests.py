@@ -4,6 +4,7 @@ import base64
 import concurrent.futures
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -27,7 +28,7 @@ def command(args, data=None):
 
 def edge_id():
     value = command(COMPOSE_OFFLINE + ["ps", "-q", "offline-edge"]).decode().strip()
-    if not value or "\n" in value:
+    if not re.fullmatch(r"[a-f0-9]{12,64}", value):
         raise HarnessError("edge-container-missing")
     return value
 
@@ -163,6 +164,26 @@ def main():
         results.case("Commercial Edge endpoint rejects local session", lambda: request("GET", API + "/api/edge/me", 401, session_id=session_id))
         results.case("Offline scheme rejects bearer grant", lambda: request("GET", EDGE + "/lab/identity", 401, bearer=grant))
         results.case("Offline scheme rejects bearer session", lambda: request("GET", EDGE + "/lab/identity", 401, bearer=session_id))
+        def restart_disconnected():
+            command(["docker", "restart", container])
+            for _ in range(60):
+                try:
+                    request("GET", EDGE + "/health")
+                    break
+                except Exception:
+                    time.sleep(2)
+            else:
+                raise HarnessError("restarted-edge-not-ready")
+            data = json.loads(command(["docker", "inspect", container]))
+            networks = data[0]["NetworkSettings"]["Networks"]
+            if NETWORK in networks or len(networks) != 1:
+                raise HarnessError("restart-network-not-isolated")
+            offline()
+            request("GET", EDGE + "/lab/identity", 401, session_id=session_id)
+            request("POST", EDGE + "/lab/challenge", 403, body={"grant": grant})
+            sync(503)
+            return True
+        results.case("Restart while disconnected loses volatile trust and sessions", restart_disconnected)
         reconnect()
         results.case("Connectivity restored", online)
         control(Version=2, RevokedGrants=[token_claims(grant)["jti"]])

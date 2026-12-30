@@ -43,6 +43,7 @@ jobs:
             /Infra/
             /Migrations/
             /Security/
+            /scripts/
             /Junina.Tests/
             /Junina.DatabaseTools/
             /Junina.SecurityAudit/
@@ -53,6 +54,9 @@ jobs:
             !*.db-*
             !*.sqlite*
             !*.sqlite3*
+
+      - name: Scan tracked text for secrets
+        run: python3 scripts/security_scan.py
 
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@v6

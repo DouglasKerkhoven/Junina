@@ -4,6 +4,7 @@ import copy
 from datetime import datetime, timezone
 import hashlib
 import json
+from itertools import groupby
 import re
 import subprocess
 import tempfile
@@ -133,8 +134,13 @@ def main():
         return results.finish()
     def chains():
         for rows in data.values():
-            if not verify(rows):
-                raise HarnessError("chain-invalid")
+            seen = set()
+            for stream, group in groupby(rows, key=lambda event: event["streamId"]):
+                if stream in seen or not verify(list(group)):
+                    raise HarnessError("chain-invalid")
+                seen.add(stream)
+            if not seen:
+                raise HarnessError("chain-empty")
         return True
     results.case("Verify all component chains", chains)
     def commercial_events():

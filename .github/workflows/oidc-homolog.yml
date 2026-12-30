@@ -23,6 +23,10 @@ on:
       - "Junina.OfflineEdge/**"
       - "docs/architecture/FASE_02_04_SEGURANCA_OFFLINE.md"
       - "docs/architecture/FASE_02_05_*.md"
+      - "docs/architecture/FASE_02_06_*.md"
+      - "docs/architecture/RELATORIO_FINAL_FUNDACAO_SEGURANCA.md"
+      - "docs/operations/FASE_02_06_*.md"
+      - "scripts/**"
       - "docs/operations/FASE_02_05_*.md"
       - "Security/**"
       - "Program.cs"
@@ -64,7 +68,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: 835cd533fc7fd28578564f7e62374ce64bd5ee41
+          ref: c9833408f833db26cac4f70293b7f0e170ed3819
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -90,6 +94,13 @@ jobs:
           mkdir -p homologation/.work/browser-home/.pki/nssdb
           certutil -N --empty-password -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb"
           certutil -A -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb" -n junina-homolog-ca -t "C,," -i homologation/.work/tls/ca.crt
+      - name: Audit Python laboratory dependencies
+        shell: bash
+        run: |
+          printf '%s\n' 'playwright==1.57.0' 'requests==2.32.5' > "$RUNNER_TEMP/junina-requirements.txt"
+          python3 -m venv "$RUNNER_TEMP/junina-pip-audit"
+          "$RUNNER_TEMP/junina-pip-audit/bin/pip" install pip-audit==2.9.0
+          "$RUNNER_TEMP/junina-pip-audit/bin/pip-audit" --strict -r "$RUNNER_TEMP/junina-requirements.txt"
       - name: Start disposable identity provider
         run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d keycloak
       - name: Configure explicit disposable subject grants
@@ -127,6 +138,8 @@ jobs:
           -f homologation/compose.yml -f homologation/.work/grants.yml
           -f homologation/compose.offline.yml -f homologation/.work/offline-grants.yml
           up -d --build --no-deps offline-cloud offline-edge offline-relay
+      - name: Inventory disposable images and Python dependencies
+        run: homologation/.work/venv/bin/python homologation/inventory.py
       - name: Verify real offline isolation and recovery
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
@@ -151,6 +164,7 @@ jobs:
           path: |
             homologation/.work/*-results.json
             homologation/.work/security-audit-counts.json
+            homologation/.work/component-inventory.json
           if-no-files-found: warn
           retention-days: 14
       - name: Remove disposable resources
