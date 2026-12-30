@@ -78,20 +78,33 @@ def complete(ch, proof=None, expected=200):
         "challengeId": ch["id"], "signature": proof if proof is not None else sign(ch)
     })
 
+def browser_token(letter):
+    # The OIDC suite restarts Keycloak immediately before this suite.
+    # Retry only the setup login, with a fresh browser, and record each failure.
+    for attempt in range(1, 5):
+        try:
+            with sync_playwright() as playwright:
+                browser = launch(playwright)
+                try:
+                    return probe_token(browser, letter)["access_token"]
+                finally:
+                    browser.close()
+        except Exception as exc:
+            match = re.search(r"net::(ERR_[A-Z_]+)", str(exc))
+            code = match.group(1) if match else type(exc).__name__
+            print(f"operator probe {letter} attempt {attempt}: {code}", flush=True)
+            if attempt == 4:
+                raise HarnessError("browser-probe-" + code) from None
+            time.sleep(5 * attempt)
+
 def main():
     stage = "services"
     try:
         ready()
-        stage = "browser"
-        with sync_playwright() as playwright:
-            browser = launch(playwright)
-            try:
-                stage = "operator-a"
-                human = probe_token(browser, "a")["access_token"]
-                stage = "operator-b"
-                other = probe_token(browser, "b")["access_token"]
-            finally:
-                browser.close()
+        stage = "operator-a"
+        human = browser_token("a")
+        stage = "operator-b"
+        other = browser_token("b")
         stage = "device-token"
         edge_token = device_token("b")
         stage = "edge-container"
