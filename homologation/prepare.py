@@ -18,7 +18,7 @@ def run(args):
 
 def stage(repo, destination, kind):
     names = subprocess.check_output(["git", "-C", str(repo), "ls-files", "-z"]).decode().split("\0")
-    roots = ("Application/", "Controllers/", "Domain/", "Infra/", "Migrations/", "Security/", "Junina.SecurityAudit/") if kind == "api" else ("Components/", "Service/", "Security/", "wwwroot/")
+    roots = ("Application/", "Controllers/", "Domain/", "Infra/", "Migrations/", "Security/", "Junina.SecurityAudit/", "Junina.TenantPersistence/") if kind == "api" else ("Components/", "Service/", "Security/", "wwwroot/")
     exact = {"Program.cs", "curitibano.microservico.junina.csproj"} if kind == "api" else {"Program.cs", "curitibano.blazor.junino.csproj"}
     allowed_static = {".css", ".js", ".map", ".png", ".jpg", ".jpeg", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".gif", ".webp"}
     for name in names:
@@ -204,4 +204,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

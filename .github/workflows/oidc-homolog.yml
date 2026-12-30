@@ -37,6 +37,7 @@ jobs:
             /Migrations/
             /Security/
             /Junina.SecurityAudit/
+            /Junina.TenantPersistence/
             /Junina.OfflineSecurity/
             /Junina.OfflineCloud/
             /Junina.OfflineEdge/
@@ -161,4 +162,3 @@ jobs:
             sudo rm /usr/local/share/ca-certificates/junina-homolog-runner.crt
             sudo update-ca-certificates --fresh
           fi
-

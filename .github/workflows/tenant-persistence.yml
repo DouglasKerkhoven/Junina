@@ -1,0 +1,106 @@
+name: Tenant persistence laboratory
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tenant-persistence-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+jobs:
+  isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      JuninaHomologationBuild: "true"
+      ConnectionStrings__Junina: "Data Source=:memory:;Foreign Keys=True"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /*.sln
+            /Application/
+            /Controllers/
+            /Domain/
+            /Infra/
+            /Migrations/
+            /Security/
+            /Junina.SecurityAudit/
+            /Junina.TenantPersistence/
+            /Junina.TenantPersistence.Tests/
+            /scripts/
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore Junina.TenantPersistence.Tests/Junina.TenantPersistence.Tests.csproj
+      - name: Build
+        run: dotnet build Junina.TenantPersistence.Tests/Junina.TenantPersistence.Tests.csproj -c Release --no-restore
+      - name: SQL Server and SQLite isolation, recovery and benchmarks
+        run: bash scripts/tenant-lab.sh
+      - name: Upload sanitized benchmark measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenant-persistence-benchmarks
+          path: ${{ runner.temp }}/tenant-bench/*.json
+          if-no-files-found: warn
+          retention-days: 14
+  frontend-validation:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend-src
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: DouglasKerkhoven/Junina_Front
+          ref: 71e080767cd6d12905c7511b6d851666076fe874
+          path: frontend-src
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /*.sln
+            /Components/
+            /Service/
+            /Security/
+            /Junina_Front.Tests/
+            /scripts/
+            /wwwroot/
+            !*.db
+            !*.db-*
+            !*.sqlite*
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Scan tracked text
+        run: python3 scripts/security_scan.py
+      - name: Restore
+        run: dotnet restore curitibano.blazor.junino.sln
+      - name: Audit transitive NuGet
+        shell: bash
+        run: |
+          dotnet list curitibano.blazor.junino.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/frontend-nuget-audit.json"
+          python3 - "$RUNNER_TEMP/frontend-nuget-audit.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          def high(v):
+              if isinstance(v, dict):
+                  return str(v.get("severity", "")).lower() in ("high", "critical") or any(high(x) for x in v.values())
+              return isinstance(v, list) and any(high(x) for x in v)
+          if not data.get("projects") or high(data):
+              raise SystemExit("Frontend NuGet audit failed")
+          PY
+      - name: Build
+        run: dotnet build curitibano.blazor.junino.sln -c Release --no-restore
+      - name: Test
+        run: dotnet test curitibano.blazor.junino.sln -c Release --no-build

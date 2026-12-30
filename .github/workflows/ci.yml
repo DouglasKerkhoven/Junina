@@ -49,6 +49,8 @@ jobs:
             /Junina.Tests/
             /Junina.DatabaseTools/
             /Junina.SecurityAudit/
+            /Junina.TenantPersistence/
+            /Junina.TenantPersistence.Tests/
             /Junina.OfflineSecurity/
             /Junina.OfflineCloud/
             /Junina.OfflineEdge/
@@ -129,7 +131,7 @@ jobs:
           dotnet test curitibano.microservico.junina.sln
           --configuration Release
           --no-build
-          --logger "trx;LogFileName=Junina.Tests.trx"
+          --logger "trx;LogFilePrefix=junina"
           --results-directory TestResults
 
       - name: Add test results to run summary
