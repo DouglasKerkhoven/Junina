@@ -110,13 +110,13 @@ def main():
                 with temporary_document(WORK / "tenant/authorization.json", change):
                     resource("c", A, "Product", rid(1, 13), 404)
             results.case("Authorization version mismatch is denied", version)
-            def concurrent():
+            def concurrent_reads():
                 def read(i):
                     return resource("c" if i % 2 == 0 else "b", A if i % 2 == 0 else B,
                         "Product", rid(1 if i % 2 == 0 else 2, 13)).status_code
                 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
                     assert list(pool.map(read, range(12))) == [200] * 12
-            results.case("Concurrent requests remain isolated", concurrent)
+            results.case("Concurrent requests remain isolated", concurrent_reads)
             def ui():
                 context = browser.new_context()
                 try:
