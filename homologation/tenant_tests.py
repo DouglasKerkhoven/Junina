@@ -102,20 +102,28 @@ def main():
 
             def ui():
                 context = browser.new_context()
+                stage = "login"
                 try:
                     page = context.new_page()
                     page.goto(FRONT + "/account/login?reauthenticate=true", wait_until="domcontentloaded")
                     login(page, "d")
                     page.wait_for_url(FRONT + "/", timeout=60000)
+                    stage = "panel"
                     panel = page.locator('aside[aria-label="Contexto multiempresa em homologação"]')
                     panel.wait_for(timeout=45000)
+                    stage = "memberships"
                     selector = panel.locator("#tenant-choice")
                     selector.wait_for(timeout=45000)
+                    expect(panel).to_contain_text("globais", timeout=30000)
+                    stage = "select-a"
                     selector.select_option(A)
-                    panel.get_by_text("Tenant ativo:").wait_for(timeout=30000)
-                    assert "Tenant A" in panel.inner_text() and "globais" in panel.inner_text()
+                    active = panel.locator("div").filter(has_text="Tenant ativo:")
+                    expect(active).to_contain_text("Tenant A", timeout=30000)
+                    stage = "select-b"
                     selector.select_option(B)
-                    expect(panel.locator("div").filter(has_text="Tenant ativo:")).to_contain_text("Tenant B", timeout=30000)
+                    expect(active).to_contain_text("Tenant B", timeout=30000)
+                except Exception as exc:
+                    raise HarnessError("tenant-ui-" + stage + "-" + type(exc).__name__) from None
                 finally:
                     context.close()
             results.case("Browser selects and switches validated tenant with global-data warning", ui)
