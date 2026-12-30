@@ -79,19 +79,29 @@ def complete(ch, proof=None, expected=200):
     })
 
 def main():
+    stage = "services"
     try:
         ready()
+        stage = "browser"
         with sync_playwright() as playwright:
             browser = launch(playwright)
             try:
+                stage = "operator-a"
                 human = probe_token(browser, "a")["access_token"]
+                stage = "operator-b"
                 other = probe_token(browser, "b")["access_token"]
             finally:
                 browser.close()
+        stage = "device-token"
         edge_token = device_token("b")
+        stage = "edge-container"
         container = edge_id()
-    except Exception:
-        results.blocked("laboratory prerequisites")
+    except Exception as exc:
+        reason = type(exc).__name__
+        if isinstance(exc, HarnessError):
+            reason += ":" + str(exc)
+        results.rows.append({"scenario": "laboratory prerequisite " + stage,
+                             "status": "failed", "errorType": reason})
         return results.finish()
 
     disconnected = False
