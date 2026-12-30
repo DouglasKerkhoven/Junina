@@ -145,8 +145,24 @@ def main():
                     expect(panel).to_contain_text(rid(2, 10), timeout=30000)
                     stage = "clear-old-permissions"
                     expect(panel).not_to_contain_text(rid(1, 10), timeout=30000)
-                except Exception:
-                    raise HarnessError("browser-stage-" + stage) from None
+                except Exception as exc:
+                    flags = []
+                    if "page" in locals():
+                        try:
+                            flags.append("interactive-" + str(page.locator('main[data-interactive="true"]').count()))
+                            flags.append("selector-" + str(page.locator("#tenant-choice").count()))
+                            flags.append("tenant-panel-" + str(page.locator('aside[aria-label="Contexto multiempresa em homologação"]').count()))
+                            panel = page.locator('aside[aria-label="Contexto multiempresa em homologação"]')
+                            if panel.count():
+                                text = panel.inner_text(timeout=2000)
+                                for marker, label in (("Tenant ativo:", "active"), ("Selecionar tenant", "choices"),
+                                                      ("Contexto indisponível", "unavailable"),
+                                                      ("Nenhum vínculo ativo", "empty"), ("Renove sua sessão", "expired")):
+                                    if marker in text: flags.append(label)
+                        except Exception:
+                            flags.append("diagnostic-unavailable")
+                    raise HarnessError("browser-stage-" + stage + "-" + type(exc).__name__ +
+                                       "-" + "-".join(flags)) from None
                 finally:
                     context.close()
             results.case("Browser switches authorized scopes without stale permissions", ui)
