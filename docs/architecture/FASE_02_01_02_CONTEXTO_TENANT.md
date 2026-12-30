@@ -39,3 +39,11 @@ Catálogo por empresa, preços e estoques por estabelecimento e evento opcional 
 
 A Fase 2.1.3 depende de revisão independente, modelo de persistência aprovado e desenho de autorização de ação e recurso. O isolamento comercial permanece bloqueador de produção.
 
+
+## Evidências da validação
+
+No commit 8b75e412447dee3a197f35906275e5350bbcd5f1, o CI backend aprovou 179 testes e o build Release sem avisos. [Backend CI](https://github.com/DouglasKerkhoven/Junina/actions/runs/52803181370). O frontend em 71e080767cd6d12905c7511b6d851666076fe874 aprovou 72 testes e o build Release sem avisos. [Frontend CI](https://github.com/DouglasKerkhoven/Junina_Front/actions/runs/52803105398).
+
+A [homologação integrada](https://github.com/DouglasKerkhoven/Junina/actions/runs/52803181243) concluiu com 14 cenários de tenant, 15 OIDC, 11 de autorização, 9 Edge, 45 offline, 6 de auditoria, 15 de navegador e 2 smoke. Foram verificados 69 eventos de auditoria, distribuídos entre API (27), Cloud offline (13) e Edge offline (29). Os quatro controles de segredos nos logs passaram. A auditoria Python, a revisão NuGet transitiva e a limpeza dos recursos descartáveis também passaram. O CI dos repositórios executou a verificação de segredos e não detectou vulnerabilidades NuGet altas ou críticas.
+
+Este registro descreve o commit de código validado. O commit que acrescenta esta seção dispara nova execução de CI.
