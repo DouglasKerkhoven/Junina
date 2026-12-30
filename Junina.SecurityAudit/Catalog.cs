@@ -10,7 +10,8 @@ public enum SecurityAuditEventType
     OfflineClockRegression, OfflineTrustUpdated, OfflineTrustRollback, OfflineRevocationReceived, OfflineKeyRotated,
     OfflineConnectivityLost, OfflineConnectivityRestored,
     SaleCreated, SaleRejected, SaleReplay, ItemCreated, ItemUpdated, ItemDeactivated, StockDebited,
-    AuditIntegrityFailed, AuditStorageFailed, AuditCapacityExceeded, TokenValidated, TenantResolved, TenantResolutionDenied, TenantResolutionFailed, TenantSelectionInvalid, TenantPersistenceRead, TenantPersistenceFailed, TenantPersistenceDenied, TenantPersistenceIntegrityFailed, TenantPersistenceSessionFailed
+    AuditIntegrityFailed, AuditStorageFailed, AuditCapacityExceeded, TokenValidated, TenantResolved, TenantResolutionDenied, TenantResolutionFailed, TenantSelectionInvalid, TenantPersistenceRead, TenantPersistenceFailed, TenantPersistenceDenied, TenantPersistenceIntegrityFailed, TenantPersistenceSessionFailed,
+    GranularAllowed, GranularDenied, GranularScopeDenied, GranularExpired, GranularRevoked, GranularSourceFailed, GranularVersionChanged
 }
 public enum AuditSeverity { Information, Warning, Critical }
 public enum AuditOutcome { Success, Denied, Failure, Observed }
@@ -31,6 +32,13 @@ public static class SecurityAuditCatalog
 {
     private static readonly Dictionary<SecurityAuditEventType, AuditDefinition> Entries = new()
     {
+        [SecurityAuditEventType.GranularAllowed] = new("granular.allowed", AuditSeverity.Information, AuditOutcome.Success, AuditResource.Authorization, "authorize"),
+        [SecurityAuditEventType.GranularDenied] = new("granular.denied", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "authorize"),
+        [SecurityAuditEventType.GranularScopeDenied] = new("granular.scope_denied", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "authorize"),
+        [SecurityAuditEventType.GranularExpired] = new("granular.expired", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "authorize"),
+        [SecurityAuditEventType.GranularRevoked] = new("granular.revoked", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "authorize"),
+        [SecurityAuditEventType.GranularSourceFailed] = new("granular.source_failed", AuditSeverity.Warning, AuditOutcome.Failure, AuditResource.Authorization, "authorize"),
+        [SecurityAuditEventType.GranularVersionChanged] = new("granular.version_changed", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "authorize"),
         [SecurityAuditEventType.TenantPersistenceDenied] = new("tenant.persistence.denied", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "validate"),
         [SecurityAuditEventType.TenantPersistenceIntegrityFailed] = new("tenant.persistence.integrity_failed", AuditSeverity.Warning, AuditOutcome.Failure, AuditResource.Authorization, "write"),
         [SecurityAuditEventType.TenantPersistenceSessionFailed] = new("tenant.persistence.session_failed", AuditSeverity.Critical, AuditOutcome.Failure, AuditResource.Authorization, "configure"),

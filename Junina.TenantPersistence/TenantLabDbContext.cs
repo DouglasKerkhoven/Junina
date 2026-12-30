@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Junina.TenantPersistence;
 
-public sealed class TenantLabDbContext : DbContext
+public sealed partial class TenantLabDbContext : DbContext
 {
     private readonly ITenantPersistenceAudit? audit;
     internal void Record(TenantPersistenceSignal signal)

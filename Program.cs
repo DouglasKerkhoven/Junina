@@ -6,6 +6,7 @@ using curitibano.microservico.junina.Infra.Repository;
 using Microsoft.EntityFrameworkCore;
 using curitibano.microservico.junina.Security;
 using curitibano.microservico.junina.Security.Tenancy;
+using curitibano.microservico.junina.Security.Granular;
 namespace curitibano.microservico.junina
 {
     public class Program
@@ -21,6 +22,7 @@ namespace curitibano.microservico.junina
             builder.Services.AddApiSecurity(builder.Configuration, builder.Environment);
             builder.Services.AddTenantLab(builder.Configuration, builder.Environment);
             builder.Services.AddTenantPersistenceLab(builder.Configuration, builder.Environment);
+            builder.Services.AddGranularLab(builder.Configuration, builder.Environment);
             builder.Services.AddSignalR();
             // Add services to the container.
 
@@ -75,6 +77,7 @@ namespace curitibano.microservico.junina
             app.MapControllers();
             app.MapTenantLab();
             app.MapTenantPersistenceLab();
+            app.MapGranularLab();
 
             app.Run();
         }
