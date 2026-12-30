@@ -4,33 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/fase-00-baseline
-    paths:
-      - "homologation/**"
-      - "docs/operations/FASE_02_01_H_HOMOLOGACAO_OIDC.md"
-      - ".github/workflows/oidc-homolog.yml"
-      - "docs/architecture/FASE_02_02_AUTORIZACAO_PERMISSOES.md"
-      - "docs/operations/FASE_02_02_HOMOLOGACAO_AUTORIZACAO.md"
-      - "Controllers/**"
-      - "Application/**"
-      - "Domain/**"
-      - "Infra/**"
-      - "Junina.Tests/**"
-      - "docs/architecture/FASE_02_03_IDENTIDADE_EDGE.md"
-      - "Junina.SecurityAudit/**"
-      - "Junina.OfflineSecurity/**"
-      - "Junina.OfflineCloud/**"
-      - "Junina.OfflineEdge/**"
-      - "docs/architecture/FASE_02_04_SEGURANCA_OFFLINE.md"
-      - "docs/architecture/FASE_02_05_*.md"
-      - "docs/architecture/FASE_02_06_*.md"
-      - "docs/architecture/RELATORIO_FINAL_FUNDACAO_SEGURANCA.md"
-      - "docs/operations/FASE_02_06_*.md"
-      - "scripts/**"
-      - "docs/operations/FASE_02_05_*.md"
-      - "Security/**"
-      - "Program.cs"
-      - "curitibano.microservico.junina.csproj"
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -68,7 +46,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: c9833408f833db26cac4f70293b7f0e170ed3819
+          ref: 6504355e0b2108a9cca417cb45ae19e8cfb1f269
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false

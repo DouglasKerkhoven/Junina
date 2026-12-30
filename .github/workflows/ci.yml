@@ -1,9 +1,11 @@
 name: Backend CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
-      - feature/fase-00-baseline
+      - main
+      - 'feature/**'
   pull_request:
     branches:
       - main
