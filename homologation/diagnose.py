@@ -24,8 +24,9 @@ for service in ("api", "frontend", "keycloak"):
                         "logs", "--no-color", service], capture_output=True, text=True)
     data = p.stdout + p.stderr
     if service == "frontend":
-        markers = re.findall(r"JUNINA_TENANT_DIAG (?:identity=(?:present|missing)|"
-                             r"refresh=(?:start|Success|Denied|Unavailable|Unauthenticated|cancelled)|"
+        markers = re.findall(r"JUNINA_TENANT_DIAG (?:identity=(?:present|missing|disposed)|"
+                             r"identity=unchanged status=(?:Success|Denied|Unavailable|Unauthenticated) choices=[0-9]+|"
+                             r"refresh=(?:start|Success|Denied|Unavailable|Unauthenticated|cancelled|skipped)|"
                              r"(?:list|resolve)=(?:start|http-[0-9]{3}|session-expired|transport|json))", data)
         print("frontend tenant diagnostics:", ", ".join(markers[-30:]) or "none")
     print(service, "exception types:", ", ".join(sorted(set(re.findall(r"\b[A-Za-z][A-Za-z0-9]*Exception\b", data)))) or "none")

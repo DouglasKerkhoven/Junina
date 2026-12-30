@@ -45,6 +45,22 @@ def instrument(root: Path):
     {
         log.LogInformation("JUNINA_TENANT_DIAG identity={Presence}",
             string.IsNullOrWhiteSpace(identity) ? "missing" : "present");""")
+    replace_once(state, "            if (disposed) return;\n            if (owner == identity && owner is not null) return;",
+                 """            if (disposed) {
+                log.LogInformation("JUNINA_TENANT_DIAG identity=disposed");
+                return;
+            }
+            if (owner == identity && owner is not null) {
+                log.LogInformation("JUNINA_TENANT_DIAG identity=unchanged status={Status} choices={Count}",
+                    status, choices.Length);
+                return;
+            }""")
+    replace_once(state, "            if (disposed || owner is null) return;\n            previous = current?.TenantId;",
+                 """            if (disposed || owner is null) {
+                log.LogInformation("JUNINA_TENANT_DIAG refresh=skipped");
+                return;
+            }
+            previous = current?.TenantId;""")
     replace_once(state, "        var reply = await client.ListAsync(ct);",
                  """        log.LogInformation("JUNINA_TENANT_DIAG refresh=start");
             var reply = await client.ListAsync(ct);
