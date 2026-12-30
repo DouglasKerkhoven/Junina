@@ -1,6 +1,6 @@
 # ADR-021 — Estratégia de multitenancy
 
-**Estado** Proposto, aguardando aprovação independente.
+**Estado** Diretriz aprovada para desenvolvimento experimental. Condições de produção pendentes.
 
 ## Contexto
 
@@ -24,4 +24,9 @@ Uma falha de filtro pode expor dados. Validar RLS, autorização de recurso, con
 ## Critérios para aprovação
 
 Aprovar limites de isolamento, custos, residência de dados, teste de restauração seletiva e metas de recuperação.
+
+
+## Registro da Fase 2.1.2
+
+Diretriz aprovada para desenvolvimento experimental. Banco compartilhado com TenantId obrigatório em futuros dados de clientes. FKs, RLS e recuperação seletiva exigem provas e aprovação próprias.
 

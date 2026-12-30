@@ -1,6 +1,6 @@
 # ADR-022 — Banco Cloud
 
-**Estado** Proposto, aguardando aprovação independente.
+**Estado** Diretriz aprovada para desenvolvimento experimental. Condições de produção pendentes.
 
 ## Contexto
 
@@ -24,4 +24,9 @@ RLS exige contexto de sessão inicializado em toda conexão e teste de pooling. 
 ## Critérios para aprovação
 
 Executar prova isolada de carga, restauração, pool entre tenants e custos. Aprovar política de recuperação e migração antes de criar migrations.
+
+
+## Registro da Fase 2.1.2
+
+SQL Server é o candidato preferencial. Desempenho, custo, isolamento e recuperação ainda exigem provas. A aplicação atual permanece em SQLite.
 

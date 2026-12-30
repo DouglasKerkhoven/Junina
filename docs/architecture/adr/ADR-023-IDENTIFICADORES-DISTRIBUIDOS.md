@@ -1,6 +1,6 @@
 # ADR-023 — Identificadores distribuídos
 
-**Estado** Proposto, aguardando aprovação independente.
+**Estado** Diretriz aprovada para desenvolvimento experimental. Condições de produção pendentes.
 
 ## Contexto
 
@@ -25,4 +25,9 @@ Ordenação depende da representação e comparação do banco. Medir uniqueiden
 ## Critérios para aprovação
 
 Validar colisão, concorrência, ordem, fragmentação, interoperabilidade .NET e SQLite e mapeamento sem perda de referências. [Guid.CreateVersion7](https://learn.microsoft.com/dotnet/api/system.guid.createversion7).
+
+
+## Registro da Fase 2.1.2
+
+UUID v7 é a diretriz para novas identidades distribuídas. Representação, ordenação e índices devem ser validados antes da persistência definitiva.
 

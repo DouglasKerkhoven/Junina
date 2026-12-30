@@ -1,6 +1,6 @@
 # ADR-025 — Escopo de dispositivos Edge
 
-**Estado** Proposto, aguardando aprovação independente.
+**Estado** Diretriz aprovada para desenvolvimento experimental. Condições de produção pendentes.
 
 ## Contexto
 
@@ -23,4 +23,9 @@ Revogações desconectadas só são conhecidas após sincronização ou expiraç
 ## Critérios para aprovação
 
 Aprovar regras de transferência, múltiplos caixas, expiração e recuperação. Testar token do dispositivo errado, concessão de outro tenant e restauração de snapshot.
+
+
+## Registro da Fase 2.1.2
+
+Aprovado um tenant por atribuição ativa de dispositivo Edge. Transferência, sincronização, recuperação e regras definitivas de atribuição permanecem pendentes.
 
