@@ -1,21 +1,23 @@
 
+using curitibano.microservico.junina.Application;
 using curitibano.microservico.junina.Infra;
 using curitibano.microservico.junina.Infra.Repository;
 
 using Microsoft.EntityFrameworkCore;
-using AutoMapper;
-using curitibano.microservicos.junina.DTOs.Mapeamento;
+using curitibano.microservico.junina.Security;
 namespace curitibano.microservico.junina
 {
     public class Program
     {
+        public static string ConnectionString(IConfiguration configuration) =>
+            configuration.GetConnectionString("Junina") ?? "Data Source=itens.db";
+
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
-            var mapperConfig = new MapperConfiguration(mc => { mc.AddProfile(new MappingProfile()); });
-            IMapper mapper = mapperConfig.CreateMapper();
-            builder.Services.AddSingleton(mapper);
+            builder.Services.AddSecurityAudit(builder.Configuration, builder.Environment);
+            builder.Services.AddApiSecurity(builder.Configuration, builder.Environment);
             builder.Services.AddSignalR();
             // Add services to the container.
 
@@ -24,10 +26,11 @@ namespace curitibano.microservico.junina
 
 
             builder.Services.AddDbContext<JuninaDbContext>(options =>
-            options.UseSqlite("Data Source=itens.db"));
+            options.UseSqlite(ConnectionString(builder.Configuration)));
 
             builder.Services.AddScoped<ItemRepository>();
             builder.Services.AddScoped<VendaRepository>();
+            builder.Services.AddScoped<RegistrarVendaService>();
 
 
             builder.Services.AddControllers();
@@ -45,8 +48,24 @@ namespace curitibano.microservico.junina
                 app.UseSwaggerUI();
             }
 
+            if (!app.Environment.IsDevelopment()) app.UseHsts();
             app.UseHttpsRedirection();
+            app.Use(async (context, next) =>
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                    context.Response.Headers["X-Frame-Options"] = "DENY";
+                    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+                    if (context.Request.Path.StartsWithSegments("/api"))
+                        context.Response.Headers.CacheControl = "no-store";
+                    return Task.CompletedTask;
+                });
+                await next();
+            });
 
+            app.UseSecurityAuditCorrelation();
+            app.UseAuthentication();
             app.UseAuthorization();
 
 

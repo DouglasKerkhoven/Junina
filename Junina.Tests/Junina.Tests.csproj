@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\curitibano.microservico.junina.csproj" />
+    <ProjectReference Include="..\Junina.SecurityAudit\Junina.SecurityAudit.csproj" />
+    <ProjectReference Include="..\Junina.OfflineEdge\Junina.OfflineEdge.csproj" />
+    <ProjectReference Include="..\Junina.OfflineSecurity\Junina.OfflineSecurity.csproj" />
+    <ProjectReference Include="..\Junina.OfflineCloud\Junina.OfflineCloud.csproj" />
+    <ProjectReference Include="..\Junina.DatabaseTools\Junina.DatabaseTools.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="CopyDatabaseToolsToTestOutput" AfterTargets="Build">
+    <PropertyGroup>
+      <DatabaseToolsOutput>$(MSBuildThisFileDirectory)..\Junina.DatabaseTools\bin\$(Configuration)\net10.0\</DatabaseToolsOutput>
+      <DatabaseToolsTestOutput>$(OutDir)DatabaseTools\</DatabaseToolsTestOutput>
+    </PropertyGroup>
+    <ItemGroup>
+      <DatabaseToolsArtifacts Include="$(DatabaseToolsOutput)**\*" />
+    </ItemGroup>
+    <MakeDir Directories="$(DatabaseToolsTestOutput)" />
+    <Copy SourceFiles="@(DatabaseToolsArtifacts)" DestinationFiles="@(DatabaseToolsArtifacts->'$(DatabaseToolsTestOutput)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -1,0 +1,5 @@
+# Disposable laboratory only. Recreate only the API in the isolated project.
+services:
+  api:
+    environment:
+      SecurityAudit__LabExport: "true"

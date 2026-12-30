@@ -1,0 +1,162 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - feature/fase-00-baseline
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  JuninaHomologationBuild: "true"
+  ConnectionStrings__Junina: "Data Source=:memory:;Foreign Keys=True"
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Restore, build, and test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /*.sln
+            /*.props
+            /*.targets
+            /appsettings*.json
+            /Application/
+            /Controllers/
+            /Domain/
+            /Infra/
+            /Migrations/
+            /Security/
+            /scripts/
+            /Junina.Tests/
+            /Junina.DatabaseTools/
+            /Junina.SecurityAudit/
+            /Junina.OfflineSecurity/
+            /Junina.OfflineCloud/
+            /Junina.OfflineEdge/
+            !*.db
+            !*.db-*
+            !*.sqlite*
+            !*.sqlite3*
+
+      - name: Scan tracked text for secrets
+        run: python3 scripts/security_scan.py
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore solution
+        run: dotnet restore curitibano.microservico.junina.sln
+
+      - name: Review transitive NuGet vulnerabilities
+        shell: bash
+        run: |
+          dotnet list curitibano.microservico.junina.sln package --vulnerable --include-transitive
+          dotnet list curitibano.microservico.junina.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/nuget-audit.json"
+          python3 - "$RUNNER_TEMP/nuget-audit.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          if not data.get("projects"):
+              raise SystemExit("NuGet audit returned no projects")
+          def high_severity(value):
+              if isinstance(value, dict):
+                  return str(value.get("severity", "")).lower() in ("high", "critical") or any(high_severity(v) for v in value.values())
+              return isinstance(value, list) and any(high_severity(v) for v in value)
+          if high_severity(data):
+              raise SystemExit("High or critical NuGet vulnerability detected")
+          print("NuGet audit: no high or critical vulnerabilities")
+          PY
+
+      - name: Build solution
+        run: dotnet build curitibano.microservico.junina.sln --configuration Release --no-restore
+
+      - name: Build DatabaseTools explicitly
+        run: dotnet build Junina.DatabaseTools/Junina.DatabaseTools.csproj --configuration Release --no-restore
+
+      - name: Install EF Core CLI
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: List EF migrations
+        run: dotnet ef migrations list --no-connect --project curitibano.microservico.junina.csproj
+
+      - name: Generate EF migration script
+        run: dotnet ef migrations script --project curitibano.microservico.junina.csproj --output "$RUNNER_TEMP/junina-migrations.sql"
+
+      - name: Validate generated migration script
+        shell: bash
+        run: |
+          grep -q 'Ativo' "$RUNNER_TEMP/junina-migrations.sql"
+          grep -q 'NO ACTION' "$RUNNER_TEMP/junina-migrations.sql"
+          grep -q 'CREATE TABLE "Venda_new"' "$RUNNER_TEMP/junina-migrations.sql"
+          grep -q 'INSERT INTO "Venda_new"' "$RUNNER_TEMP/junina-migrations.sql"
+          if grep -Eqi 'DROP TABLE.*(Itens|IdempotencyRecords)' "$RUNNER_TEMP/junina-migrations.sql"; then
+            echo "Unexpected drop of a table containing item or idempotency history."
+            exit 1
+          fi
+
+      - name: Run tests
+        run: >-
+          dotnet test curitibano.microservico.junina.sln
+          --configuration Release
+          --no-build
+          --logger "trx;LogFileName=Junina.Tests.trx"
+          --results-directory TestResults
+
+      - name: Add test results to run summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          files = sorted(Path("TestResults").rglob("*.trx")) if Path("TestResults").exists() else []
+          lines = ["## Backend test results", ""]
+          if not files:
+              lines.append("No TRX result file was generated. Check the test step output.")
+          else:
+              for file in files:
+                  root = ET.parse(file).getroot()
+                  counters = root.find(".//{*}Counters")
+                  if counters is None:
+                      lines.append(f"- {file}: TRX has no counters; inspect the test log.")
+                      continue
+                  values = counters.attrib
+                  lines.append(
+                      f"- {file}: total {values.get('total', '?')}, "
+                      f"passed {values.get('passed', '?')}, "
+                      f"failed {values.get('failed', '?')}, "
+                      f"not executed {values.get('notExecuted', '?')}."
+                  )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY

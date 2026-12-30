@@ -1,50 +1,39 @@
-﻿using curitibano.microservico.junina.Domain.Entity;
+using curitibano.microservico.junina.Domain.Entity;
 using curitibano.microservico.junina.Infra.Repository;
 using MediatR;
 
-namespace curitibano.microservico.junina.Application
+namespace curitibano.microservico.junina.Application;
+
+public class BaixarItemCommand : IRequest<Item>
 {
-    public class BaixarItemCommand : IRequest<Item>
+    public int ItemId { get; set; }
+    public int QtdVendida { get; set; }
+    public int FormaId { get; set; }
+}
+
+public class BaixarItemCommandHandler : IRequestHandler<BaixarItemCommand, Item>
+{
+    private readonly RegistrarVendaService _registrarVenda;
+    private readonly ItemRepository _itemRepository;
+
+    public BaixarItemCommandHandler(RegistrarVendaService registrarVenda, ItemRepository itemRepository)
     {
-        public int ItemId { get; set; }
-        public int QtdVendida { get; set; }
-        public int FormaId { get; set; }
+        _registrarVenda = registrarVenda;
+        _itemRepository = itemRepository;
     }
-    public class BaixarItemCommandHandler : IRequestHandler<BaixarItemCommand, Item>
+
+    public async Task<Item> Handle(BaixarItemCommand request, CancellationToken cancellationToken)
     {
-        private ItemRepository _itemRepository;
-        private VendaRepository _vendaRepository;
-
-        public BaixarItemCommandHandler(ItemRepository itemRepository, VendaRepository vendaRepository)
+        await _registrarVenda.RegistrarAsync(new RegistrarVendaCommand
         {
-            _itemRepository = itemRepository;
-            _vendaRepository = vendaRepository;
-        }
-
-        public async Task<Item> Handle(BaixarItemCommand request, CancellationToken cancellationToken)
-        {
-            var item = await _itemRepository.ObterPorId(request.ItemId);
-            Estoque estoque = new Estoque();
-            if (item != null)
+            FormaId = request.FormaId,
+            Itens = new List<RegistrarVendaItemCommand>
             {
-                estoque.AdicionarItem(item);
-                estoque.AtualizarQuantidade(item.Id, request.QtdVendida);
-                await _itemRepository.Atualizar(item);
-
-                Venda venda = new Venda();
-                venda.DataVenda = DateTime.Now;
-                venda.Quantidade = request.QtdVendida;
-                venda.ValorTotal = item.Valor * request.QtdVendida;
-                venda.ItemId = item.Id;
-                venda.FormaId = request.FormaId;
-                await _vendaRepository.Adicionar(venda);
-
-                return item;
+                new() { ItemId = request.ItemId, Quantidade = request.QtdVendida }
             }
-            else
-            {
-                throw new ApplicationException("Item não econtrado");
-            }
-        }
+        }, cancellationToken);
+
+        return await _itemRepository.ObterPorId(request.ItemId)
+            ?? throw new VendaException(StatusCodes.Status404NotFound, $"Item {request.ItemId} não foi encontrado.");
     }
 }

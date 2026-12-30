@@ -5,16 +5,52 @@ VisualStudioVersion = 17.13.35828.75 d17.13
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "curitibano.microservico.junina", "curitibano.microservico.junina.csproj", "{BD6A449C-B0A4-46E5-897C-B211F1453B84}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Junina.Tests", "Junina.Tests\Junina.Tests.csproj", "{F741F5F5-CC06-4E24-A0C6-A130D4C83247}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Junina.DatabaseTools", "Junina.DatabaseTools\Junina.DatabaseTools.csproj", "{D3E65111-BE58-45BB-B0E1-D12512B25D31}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Junina.OfflineSecurity", "Junina.OfflineSecurity\Junina.OfflineSecurity.csproj", "{A816BA8C-4372-480F-87E3-35C7866F0001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Junina.OfflineCloud", "Junina.OfflineCloud\Junina.OfflineCloud.csproj", "{A816BA8C-4372-480F-87E3-35C7866F0002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Junina.OfflineEdge", "Junina.OfflineEdge\Junina.OfflineEdge.csproj", "{A816BA8C-4372-480F-87E3-35C7866F0003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Junina.SecurityAudit", "Junina.SecurityAudit\Junina.SecurityAudit.csproj", "{A816BA8C-4372-480F-87E3-35C7866F0004}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A816BA8C-4372-480F-87E3-35C7866F0004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A816BA8C-4372-480F-87E3-35C7866F0003}.Release|Any CPU.Build.0 = Release|Any CPU
 		{BD6A449C-B0A4-46E5-897C-B211F1453B84}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{BD6A449C-B0A4-46E5-897C-B211F1453B84}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{BD6A449C-B0A4-46E5-897C-B211F1453B84}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{BD6A449C-B0A4-46E5-897C-B211F1453B84}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F741F5F5-CC06-4E24-A0C6-A130D4C83247}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F741F5F5-CC06-4E24-A0C6-A130D4C83247}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F741F5F5-CC06-4E24-A0C6-A130D4C83247}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F741F5F5-CC06-4E24-A0C6-A130D4C83247}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D3E65111-BE58-45BB-B0E1-D12512B25D31}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3E65111-BE58-45BB-B0E1-D12512B25D31}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3E65111-BE58-45BB-B0E1-D12512B25D31}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3E65111-BE58-45BB-B0E1-D12512B25D31}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

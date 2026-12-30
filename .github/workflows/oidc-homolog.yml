@@ -1,0 +1,180 @@
+name: OIDC homologation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/fase-00-baseline
+    paths:
+      - "homologation/**"
+      - "docs/operations/FASE_02_01_H_HOMOLOGACAO_OIDC.md"
+      - ".github/workflows/oidc-homolog.yml"
+      - "docs/architecture/FASE_02_02_AUTORIZACAO_PERMISSOES.md"
+      - "docs/operations/FASE_02_02_HOMOLOGACAO_AUTORIZACAO.md"
+      - "Controllers/**"
+      - "Application/**"
+      - "Domain/**"
+      - "Infra/**"
+      - "Junina.Tests/**"
+      - "docs/architecture/FASE_02_03_IDENTIDADE_EDGE.md"
+      - "Junina.SecurityAudit/**"
+      - "Junina.OfflineSecurity/**"
+      - "Junina.OfflineCloud/**"
+      - "Junina.OfflineEdge/**"
+      - "docs/architecture/FASE_02_04_SEGURANCA_OFFLINE.md"
+      - "docs/architecture/FASE_02_05_*.md"
+      - "docs/architecture/FASE_02_06_*.md"
+      - "docs/architecture/RELATORIO_FINAL_FUNDACAO_SEGURANCA.md"
+      - "docs/operations/FASE_02_06_*.md"
+      - "scripts/**"
+      - "docs/operations/FASE_02_05_*.md"
+      - "Security/**"
+      - "Program.cs"
+      - "curitibano.microservico.junina.csproj"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oidc-homolog-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  homolog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Check out backend source without databases
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /Application/
+            /Controllers/
+            /Domain/
+            /Infra/
+            /Migrations/
+            /Security/
+            /Junina.SecurityAudit/
+            /Junina.OfflineSecurity/
+            /Junina.OfflineCloud/
+            /Junina.OfflineEdge/
+            /homologation/
+            /.github/
+      - name: Check out pinned frontend source
+        uses: actions/checkout@v7
+        with:
+          repository: DouglasKerkhoven/Junina_Front
+          ref: c9833408f833db26cac4f70293b7f0e170ed3819
+          path: frontend-src
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.cs
+            /*.csproj
+            /Components/
+            /Service/
+            /Security/
+            /wwwroot/
+      - name: Prepare disposable certificates and source contexts
+        run: python3 homologation/prepare.py --frontend frontend-src
+      - name: Install browser dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3-tools
+          python3 -m venv homologation/.work/venv
+          homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.33.0
+          PLAYWRIGHT_BROWSERS_PATH="$PWD/homologation/.work/pw-browsers" homologation/.work/venv/bin/python -m playwright install --with-deps chromium
+          sudo install -m 0644 homologation/.work/tls/ca.crt /usr/local/share/ca-certificates/junina-homolog-runner.crt
+          sudo update-ca-certificates
+          mkdir -p homologation/.work/browser-home/.pki/nssdb
+          certutil -N --empty-password -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb"
+          certutil -A -d "sql:$PWD/homologation/.work/browser-home/.pki/nssdb" -n junina-homolog-ca -t "C,," -i homologation/.work/tls/ca.crt
+      - name: Audit Python laboratory dependencies
+        shell: bash
+        run: |
+          printf '%s\n' 'playwright==1.57.0' 'requests==2.33.0' > "$RUNNER_TEMP/junina-requirements.txt"
+          python3 -m venv "$RUNNER_TEMP/junina-pip-audit"
+          "$RUNNER_TEMP/junina-pip-audit/bin/pip" install pip-audit==2.9.0
+          "$RUNNER_TEMP/junina-pip-audit/bin/pip-audit" --strict -r "$RUNNER_TEMP/junina-requirements.txt"
+      - name: Start disposable identity provider
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml up -d keycloak
+      - name: Configure explicit disposable subject grants
+        run: homologation/.work/venv/bin/python homologation/configure_grants.py
+      - name: Start isolated services
+        run: docker compose --env-file homologation/.work/runtime.env -f homologation/compose.yml -f homologation/.work/grants.yml up -d --build
+      - name: Check real browser login and callback
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/browser_tests.py --smoke
+      - name: Run real authorization checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/authorization_tests.py
+      - name: Run real Edge identity checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/edge_tests.py
+      - name: Run browser checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/browser_tests.py
+      - name: Run real OIDC and API checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/oidc_tests.py
+      - name: Start isolated offline laboratory
+        run: >-
+          docker compose --env-file homologation/.work/runtime.env
+          -f homologation/compose.yml -f homologation/.work/grants.yml
+          -f homologation/compose.offline.yml -f homologation/.work/offline-grants.yml
+          up -d --build --no-deps offline-cloud offline-edge offline-relay
+      - name: Inventory disposable images and Python dependencies
+        run: homologation/.work/venv/bin/python homologation/inventory.py
+      - name: Verify real offline isolation and recovery
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/offline_tests.py
+      - name: Verify real security audit events and integrity
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/security_audit_tests.py
+      - name: Audit disposable service logs for secrets
+        if: always()
+        run: python3 homologation/audit_logs.py
+      - name: Diagnose frontend failure without exposing logs
+        if: failure()
+        run: python3 homologation/diagnose.py
+      - name: Upload sanitized results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oidc-homolog-results
+          path: |
+            homologation/.work/*-results.json
+            homologation/.work/security-audit-counts.json
+            homologation/.work/component-inventory.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove disposable resources
+        if: always()
+        shell: bash
+        run: |
+          if test -f homologation/.work/runtime.env; then
+            python3 homologation/cleanup.py
+          fi
+          if test -f /usr/local/share/ca-certificates/junina-homolog-runner.crt; then
+            sudo rm /usr/local/share/ca-certificates/junina-homolog-runner.crt
+            sudo update-ca-certificates --fresh
+          fi
