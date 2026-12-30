@@ -10,7 +10,7 @@ public enum SecurityAuditEventType
     OfflineClockRegression, OfflineTrustUpdated, OfflineTrustRollback, OfflineRevocationReceived, OfflineKeyRotated,
     OfflineConnectivityLost, OfflineConnectivityRestored,
     SaleCreated, SaleRejected, SaleReplay, ItemCreated, ItemUpdated, ItemDeactivated, StockDebited,
-    AuditIntegrityFailed, AuditStorageFailed, AuditCapacityExceeded, TokenValidated
+    AuditIntegrityFailed, AuditStorageFailed, AuditCapacityExceeded, TokenValidated, TenantResolved, TenantResolutionDenied, TenantResolutionFailed, TenantSelectionInvalid
 }
 public enum AuditSeverity { Information, Warning, Critical }
 public enum AuditOutcome { Success, Denied, Failure, Observed }
@@ -22,7 +22,7 @@ public enum AuditReason
     None, InvalidToken, MissingIdentity, PermissionDenied, UnknownDevice, DeviceSuspended, DeviceRevoked,
     InvalidGrant, InvalidProof, ChallengeUsed, Expired, Revoked, ClockRegression, StateRollback,
     ConnectivityUnavailable, Connected, Updated, Rotated, InvalidRequest, Conflict, NotFound, StorageFailure,
-    CapacityExceeded, IntegrityFailure, UnexpectedFailure, IdempotentReplay
+    CapacityExceeded, IntegrityFailure, UnexpectedFailure, IdempotentReplay, TenantSuspended
 }
 public sealed record AuditDefinition(string Name, AuditSeverity Severity, AuditOutcome Outcome,
     AuditResource Resource, string Action);
@@ -31,6 +31,10 @@ public static class SecurityAuditCatalog
 {
     private static readonly Dictionary<SecurityAuditEventType, AuditDefinition> Entries = new()
     {
+        [SecurityAuditEventType.TenantResolved] = new("tenant.resolution.allowed", AuditSeverity.Information, AuditOutcome.Success, AuditResource.Authorization, "resolve"),
+        [SecurityAuditEventType.TenantResolutionDenied] = new("tenant.resolution.denied", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "resolve"),
+        [SecurityAuditEventType.TenantResolutionFailed] = new("tenant.resolution.failed", AuditSeverity.Warning, AuditOutcome.Failure, AuditResource.Authorization, "resolve"),
+        [SecurityAuditEventType.TenantSelectionInvalid] = new("tenant.selection.invalid", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authorization, "select"),
         [SecurityAuditEventType.TokenValidated] = new("authentication.token.validated", AuditSeverity.Information, AuditOutcome.Success, AuditResource.Authentication, "validate"),
         [SecurityAuditEventType.AuthenticationSucceeded] = new("authentication.succeeded", AuditSeverity.Information, AuditOutcome.Success, AuditResource.Authentication, "authenticate"),
         [SecurityAuditEventType.AuthenticationFailed] = new("authentication.failed", AuditSeverity.Warning, AuditOutcome.Denied, AuditResource.Authentication, "authenticate"),
@@ -86,3 +90,4 @@ public static class AuditPermissionCatalog
     public const string IntegrityVerify = "audit.integrity.verify";
     public const string RetentionManage = "audit.retention.manage";
 }
+

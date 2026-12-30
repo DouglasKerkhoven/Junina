@@ -1,4 +1,5 @@
 using curitibano.microservico.junina.Security;
+using curitibano.microservico.junina.Security.Tenancy;
 using Junina.SecurityAudit;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Protocols;
@@ -73,7 +75,8 @@ public sealed class ApiAuthenticationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    public sealed class AuthFactory(IPermissionResolver? resolver = null, IEdgeRegistry? edgeRegistry = null, ISecurityAuditStore? auditStore = null) : WebApplicationFactory<Program>
+    public sealed class AuthFactory(IPermissionResolver? resolver = null, IEdgeRegistry? edgeRegistry = null, ISecurityAuditStore? auditStore = null,
+        ITenantMembershipStore? tenantStore = null) : WebApplicationFactory<Program>
     {
         private const string Issuer = "https://issuer.test";
         private const string Audience = "junina-api";
@@ -83,9 +86,20 @@ public sealed class ApiAuthenticationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            builder.UseEnvironment("Testing");
+            builder.UseEnvironment(tenantStore is null ? "Testing" : "Homologation");
+            if (tenantStore is not null)
+                builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["TenantLab:Enabled"] = "true",
+                    ["TenantLab:Path"] = Path.Combine(Path.GetTempPath(), "unused-tenant-fixture.json")
+                }));
             builder.ConfigureTestServices(services =>
             {
+                if (tenantStore is not null)
+                {
+                    services.RemoveAll<ITenantMembershipStore>();
+                    services.AddSingleton(tenantStore);
+                }
                 services.Configure<HumanClientOptions>(o => o.ClientIds = ["test-human"]);
                 services.RemoveAll<IEdgeRegistry>();
                 services.AddSingleton<IEdgeRegistry>(edgeRegistry ?? new EmptyEdgeRegistry());
@@ -177,3 +191,5 @@ internal sealed class EmptyEdgeRegistry : IEdgeRegistry
     public ValueTask<EdgeRegistration?> ResolveAsync(EdgeIdentity identity, CancellationToken cancellationToken = default)
         => ValueTask.FromResult<EdgeRegistration?>(null);
 }
+
+

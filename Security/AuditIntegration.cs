@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using curitibano.microservico.junina.Security.Tenancy;
 using Junina.SecurityAudit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -98,6 +99,19 @@ public sealed class AuditAuthorizationResultHandler(SecurityAuditRecorder record
                         device.State == EdgeDeviceState.Revoked ? AuditReason.DeviceRevoked : AuditReason.DeviceSuspended);
             }
         }
+        if (result.Forbidden && policy.Requirements.OfType<TenantRequirement>().Any())
+        {
+            var resolution = context.RequestServices.GetRequiredService<TenantContextState>().Resolution;
+            var status = resolution?.Status switch
+            {
+                TenantResolutionStatus.MissingSelection or TenantResolutionStatus.InvalidSelection => 400,
+                TenantResolutionStatus.Unavailable => 503,
+                _ => 403
+            };
+            context.Response.StatusCode = status;
+            return;
+        }
         await fallback.HandleAsync(next, context, policy, result);
     }
 }
+
