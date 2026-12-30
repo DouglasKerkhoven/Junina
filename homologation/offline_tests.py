@@ -209,6 +209,9 @@ def main():
         results.case("Restart while disconnected loses volatile trust and sessions", restart_disconnected)
         reconnect()
         results.case("Connectivity restored", online)
+        results.case("Trust reestablished after disconnected restart", sync)
+        results.case("Pre-restart session remains invalid after sync",
+                     lambda: request("GET", EDGE + "/lab/identity", 401, session_id=session_id))
         control(Version=2, RevokedGrants=[token_claims(grant)["jti"]])
         results.case("Revocation received on reconnect", sync)
         results.case("Revoked session invalidated", lambda: request("GET", EDGE + "/lab/identity", 401, session_id=session_id))

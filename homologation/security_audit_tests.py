@@ -171,7 +171,7 @@ def main():
                     "offline.permission.denied", "offline.revocation.received", "offline.key.rotated",
                     "offline.session.expired", "offline.grant.rejected"}
         if not required.issubset(edge):
-            raise HarnessError("offline-events-missing-" + str(len(required - edge)))
+            raise HarnessError("offline-events-missing:" + ",".join(sorted(required - edge)))
         if not any(r["actorType"] == 2 and r["eventType"] == "offline.session.created" for r in data["offline-edge"]):
             raise HarnessError("offline-identity-missing")
         return True
