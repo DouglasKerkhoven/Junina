@@ -174,6 +174,10 @@ def main():
         session_id = results.case("One-time proof consumed atomically", concurrent_proof)
         if session_id is None:
             return results.finish()
+        results.case("Signed offline grant is rejected by human granular endpoint",
+            lambda: request("GET", API + "/api/lab/authorization/scopes", 401, bearer=grant))
+        results.case("Local offline session is rejected by human granular endpoint",
+            lambda: request("GET", API + "/api/lab/authorization/scopes", 401, session_id=session_id))
         results.case("Local identity and permissions", lambda: (
             request("GET", EDGE + "/lab/identity", session_id=session_id),
             request("GET", EDGE + "/lab/permissions", session_id=session_id)))
@@ -267,5 +271,3 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-

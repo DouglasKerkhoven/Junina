@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: 71e080767cd6d12905c7511b6d851666076fe874
+          ref: 7b1de17000af55c8a013c045b41ebbd21e59be99
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false

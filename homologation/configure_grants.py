@@ -6,6 +6,7 @@ import time
 import uuid
 import requests
 from support import ENV, ISSUER, WORK, http
+from authorization_fixture import create as create_authorization
 
 def main():
     with http() as session:
@@ -54,6 +55,7 @@ def main():
         with fixture.open("x", encoding="utf-8") as output:
             json.dump({"tenants": tenants, "memberships": memberships}, output)
         os.chmod(fixture, 0o644)
+        create_authorization(WORK, ISSUER, subjects, memberships, grants)
         grants.append('      Edge__EnableHomologationRegistry: "true"')
         for index, letter in enumerate("abc"):
             client_id = "junina-edge-" + letter
@@ -95,4 +97,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

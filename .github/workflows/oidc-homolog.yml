@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: 71e080767cd6d12905c7511b6d851666076fe874
+          ref: 7b1de17000af55c8a013c045b41ebbd21e59be99
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -101,6 +101,11 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/tenant_tests.py
+      - name: Verify granular authorization with real identity and persistence
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/granular_tests.py
       - name: Run real Edge identity checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
@@ -140,16 +145,28 @@ jobs:
       - name: Diagnose frontend failure without exposing logs
         if: failure()
         run: python3 homologation/diagnose.py
-      - name: Upload sanitized results
+      - name: Validate mandatory sanitized evidence
+        id: evidence
         if: always()
+        run: python3 homologation/validate_evidence.py
+      - name: Upload sanitized results
+        if: always() && steps.evidence.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: oidc-homolog-results
           path: |
-            homologation/.work/*-results.json
+            homologation/.work/authorization-results.json
+            homologation/.work/browser-results.json
+            homologation/.work/tenant-results.json
+            homologation/.work/granular-results.json
+            homologation/.work/edge-results.json
+            homologation/.work/oidc-results.json
+            homologation/.work/offline-results.json
+            homologation/.work/security-audit-results.json
             homologation/.work/security-audit-counts.json
             homologation/.work/component-inventory.json
-          if-no-files-found: warn
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 14
       - name: Remove disposable resources
         if: always()
