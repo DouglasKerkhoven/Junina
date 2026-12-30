@@ -1,0 +1,41 @@
+"""Add observation-only, allowlisted logging to the disposable homologation build."""
+from pathlib import Path
+
+
+def replace_once(path: Path, old: str, new: str):
+    source = path.read_text(encoding="utf-8-sig")
+    if source.count(old) != 1:
+        raise RuntimeError("Unexpected pinned frontend diagnostic source")
+    path.write_text(source.replace(old, new), encoding="utf-8")
+
+
+def instrument(root: Path):
+    client = root / "Security/Tenancy/TenantClient.cs"
+    replace_once(client, "using System.Net;", "using Microsoft.Extensions.Logging;\nusing System.Net;")
+    replace_once(client, "public sealed class TenantClient(HttpClient http) : ITenantClient",
+                 "public sealed class TenantClient(HttpClient http, ILogger<TenantClient> log) : ITenantClient")
+    replace_once(client, "using var response = await http.SendAsync(request, ct);",
+                 """using var response = await http.SendAsync(request, ct);
+            log.LogInformation("JUNINA_TENANT_DIAG {Route}=http-{Status}",
+                tenant is null ? "list" : "resolve", (int)response.StatusCode);""")
+    replace_once(client, "catch (HttpRequestException) { return new(TenantClientStatus.Unavailable, null); }",
+                 """catch (HttpRequestException e) {
+            log.LogInformation("JUNINA_TENANT_DIAG {Route}={Outcome}", tenant is null ? "list" : "resolve",
+                e is curitibano.blazor.junino.Security.SessionExpiredException ? "session-expired" : "transport");
+            return new(TenantClientStatus.Unavailable, null);
+        }""")
+    replace_once(client, "catch (JsonException) { return new(TenantClientStatus.Unavailable, null); }",
+                 """catch (JsonException) {
+            log.LogInformation("JUNINA_TENANT_DIAG {Route}=json", tenant is null ? "list" : "resolve");
+            return new(TenantClientStatus.Unavailable, null);
+        }""")
+    state = root / "Security/Tenancy/TenantSelectionState.cs"
+    replace_once(state, "namespace curitibano.blazor.junino.Security.Tenancy;",
+                 "using Microsoft.Extensions.Logging;\n\nnamespace curitibano.blazor.junino.Security.Tenancy;")
+    replace_once(state, "public sealed class TenantSelectionState(ITenantClient client) : IDisposable",
+                 "public sealed class TenantSelectionState(ITenantClient client, ILogger<TenantSelectionState> log) : IDisposable")
+    replace_once(state, "    public async Task SetIdentityAsync(string? identity)\n    {",
+                 """    public async Task SetIdentityAsync(string? identity)
+    {
+        log.LogInformation("JUNINA_TENANT_DIAG identity={Presence}",
+            string.IsNullOrWhiteSpace(identity) ? "missing" : "present");""")

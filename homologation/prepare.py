@@ -8,6 +8,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+from tenant_diagnostic import instrument
 
 HERE = Path(__file__).resolve().parent
 WORK = HERE / ".work"
@@ -35,6 +36,8 @@ def stage(repo, destination, kind):
         target = destination / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target)
+    if kind == "frontend":
+        instrument(destination)
     forbidden = [p for p in destination.rglob("*") if p.is_file() and
                  (".db" in p.name.lower() or p.name.lower().endswith(("-wal", "-shm")))]
     if forbidden:

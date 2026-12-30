@@ -23,6 +23,10 @@ for service in ("api", "frontend", "keycloak"):
     p = subprocess.run(["docker", "compose", "--env-file", str(env), "-p", next(line.split("=", 1)[1] for line in env.read_text().splitlines() if line.startswith("COMPOSE_PROJECT_NAME=")), "-f", str(home / "compose.yml"),
                         "logs", "--no-color", service], capture_output=True, text=True)
     data = p.stdout + p.stderr
+    if service == "frontend":
+        markers = re.findall(r"JUNINA_TENANT_DIAG (?:identity=(?:present|missing)|"
+                             r"(?:list|resolve)=(?:http-[0-9]{3}|session-expired|transport|json))", data)
+        print("frontend tenant diagnostics:", ", ".join(markers[-30:]) or "none")
     print(service, "exception types:", ", ".join(sorted(set(re.findall(r"\b[A-Za-z][A-Za-z0-9]*Exception\b", data)))) or "none")
     print(service, "error codes:", ", ".join(c for c in codes if c in data.lower()) or "none")
     print(service, "markers:", ", ".join(c for c in phrases if c.lower() in data.lower()) or "none")
