@@ -81,6 +81,13 @@ def instrument(root: Path):
                  """        log.LogInformation("JUNINA_TENANT_DIAG refresh=start");
             var reply = await client.ListAsync(ct);
             log.LogInformation("JUNINA_TENANT_DIAG refresh={Status}", reply.Status);""")
+    replace_once(state, "                if (!IsCurrent(version)) return;\n                refreshing = false;",
+                 """                if (!IsCurrent(version)) {
+                    log.LogInformation("JUNINA_TENANT_DIAG refresh=stale");
+                    return;
+                }
+                log.LogInformation("JUNINA_TENANT_DIAG refresh=apply count={Count}", reply.Value?.Length ?? 0);
+                refreshing = false;""")
     replace_once(state, "            if (selected is { } id) await SelectAsync(id, version);\n        }\n"
                  "        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }",
                  """            if (selected is { } id) await SelectAsync(id, version);
