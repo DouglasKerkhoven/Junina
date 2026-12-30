@@ -8,17 +8,15 @@ public static class SecurityAuditStores
     {
         if (!labExport) return new MemorySecurityAuditStore(limits);
         string path = Path.Combine(Path.GetTempPath(), "junina-security-audit.ndjson");
-        bool created = false;
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        // Lab only. Preserve prior process evidence when the volatile stream restarts.
         return new MemorySecurityAuditStore(limits, e =>
         {
-            using var file = new FileStream(path, created ? FileMode.Append : FileMode.CreateNew,
-                FileAccess.Write, FileShare.Read);
+            using var file = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(e, options);
             file.Write(bytes);
             file.WriteByte((byte)'\n');
             file.Flush();
-            created = true;
         });
     }
 }

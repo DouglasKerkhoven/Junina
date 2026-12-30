@@ -91,8 +91,8 @@ public sealed class ApiAuthenticationTests
                 services.AddSingleton<IEdgeRegistry>(edgeRegistry ?? new EmptyEdgeRegistry());
                 void ConfigureTestJwt(JwtBearerOptions options, bool edge)
                 {
-                    options.Authority = null;
-                    options.MetadataAddress = null;
+                    options.Authority = string.Empty;
+                    options.MetadataAddress = string.Empty;
                     options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(
                         new OpenIdConnectConfiguration { Issuer = Issuer });
                     options.Events.OnMessageReceived = _ => Task.CompletedTask;

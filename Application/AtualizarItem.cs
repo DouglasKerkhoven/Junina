@@ -22,11 +22,13 @@ namespace curitibano.microservico.junina.Application
 
         public async Task<Item> Handle(AtualizarItemCommand request, CancellationToken cancellationToken)
         {
-            var item = await _itemRepository.ObterPorId(request.Id);
+            cancellationToken.ThrowIfCancellationRequested();
+            var item = await _itemRepository.ObterPorId(request.Id)
+                ?? throw new KeyNotFoundException("Item não encontrado ou desativado.");
 
             item.Descricao = request.Descricao;
             item.Valor = request.Valor;
-            item.Quantidade = request.Quantidade;   
+            item.Quantidade = request.Quantidade;
             await _itemRepository.Atualizar(item);
             return item;
         }

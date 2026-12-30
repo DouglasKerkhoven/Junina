@@ -102,8 +102,8 @@ public sealed class DatabaseToolsTests
         var destination = Path.Combine(sandbox.Path, "shared-backup.db");
         await CreateDatabase(source);
         var results = await Task.WhenAll(Run("backup", source, destination), Run("backup", source, destination));
-        Assert.Single(results.Where(r => r.Code == 0));
-        Assert.Single(results.Where(r => r.Code != 0));
+        Assert.Single(results, r => r.Code == 0);
+        Assert.Single(results, r => r.Code != 0);
         Assert.True(File.Exists(destination));
         Assert.Equal(0, (await Run("verify", destination)).Code);
         Assert.Equal(1, await CountItems(destination));

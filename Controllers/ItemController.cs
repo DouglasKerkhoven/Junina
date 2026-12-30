@@ -66,11 +66,21 @@ public class ItemController : ControllerBase
 
     [HttpPatch("id/{id}")]
     [Authorize(Policy = PermissionCatalog.ItemsUpdate)]
-    public async Task<ActionResult> PatchItemPorId(AtualizarItemCommand command)
+    public async Task<ActionResult> PatchItemPorId(int id, AtualizarItemCommand command, CancellationToken cancellationToken)
     {
-        var resultado = await _mediator.Send(command);
-        _audit?.Write(SecurityAuditEventType.ItemUpdated, resultado.Id);
-        return Ok("Item atualizado");
+        if (id <= 0 || (command.Id != 0 && command.Id != id))
+            return BadRequest(new { error = "O identificador da rota deve corresponder ao item." });
+        command.Id = id;
+        try
+        {
+            var resultado = await _mediator.Send(command, cancellationToken);
+            _audit?.Write(SecurityAuditEventType.ItemUpdated, resultado.Id);
+            return Ok("Item atualizado");
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(new { error = "Item não encontrado ou desativado." });
+        }
     }
 
     [HttpPatch("baixa")]
