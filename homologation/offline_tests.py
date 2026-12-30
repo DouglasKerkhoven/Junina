@@ -181,6 +181,8 @@ def main():
         results.case("Unpermitted technical operation", lambda: request("POST", EDGE + "/lab/operation/lab.operation.write", 403, session_id=session_id))
         results.case("Replay denied", lambda: complete(ch, proof, 403))
         results.case("Tampered grant denied", lambda: request("POST", EDGE + "/lab/challenge", 403, body={"grant": grant[:-8] + "AAAAAAAA"}))
+        results.case("Tenant API rejects offline grant", lambda: request("GET", API + "/api/tenants/me", 401, bearer=grant))
+        results.case("Tenant API rejects offline session", lambda: request("GET", API + "/api/tenants/context", 401, session_id=session_id))
         results.case("Commercial API rejects offline grant", lambda: request("GET", API + "/api/item", 401, bearer=grant))
         results.case("Commercial API rejects local session", lambda: request("GET", API + "/api/item", 401, bearer=session_id))
         results.case("Commercial Edge endpoint rejects offline grant", lambda: request("GET", API + "/api/edge/me", 401, bearer=grant))
@@ -265,3 +267,5 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

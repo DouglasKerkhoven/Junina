@@ -154,7 +154,7 @@ def realm(name, env):
             "username": "operador-" + letter, "enabled": True, "emailVerified": True,
             "email": "operador-" + letter + "@example.test", "firstName": "Operador", "lastName": letter.upper(),
             "credentials": [{"type": "password", "value": env["USER_" + letter.upper() + "_PASSWORD"], "temporary": False}]
-        } for letter in "abcd"]
+        } for letter in "abcdefgh"]
     }
 
 def main():
@@ -174,6 +174,7 @@ def main():
     tls.mkdir()
     private.mkdir(mode=0o700)
     (WORK / "realm").mkdir()
+    (WORK / "tenant").mkdir(mode=0o755)
     run(["openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-days", "7",
          "-subj", "/CN=Junina disposable homolog CA", "-keyout", str(private / "ca.key"),
          "-out", str(tls / "ca.crt"), "-addext", "basicConstraints=critical,CA:TRUE",
@@ -188,7 +189,7 @@ def main():
     # The generated workspace is private. Container users need read access to the mounted leaf key.
     os.chmod(tls / "server.key", 0o644)
     env = {"COMPOSE_PROJECT_NAME": "junina-h-" + secrets.token_hex(8)}
-    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD", "USER_C_PASSWORD", "USER_D_PASSWORD",
+    for key in ("FRONT_CLIENT_SECRET", "PROBE_SECRET", "ADMIN_SECRET", "USER_A_PASSWORD", "USER_B_PASSWORD", "USER_C_PASSWORD", "USER_D_PASSWORD", "USER_E_PASSWORD", "USER_F_PASSWORD", "USER_G_PASSWORD", "USER_H_PASSWORD",
                 "EDGE_A_SECRET", "EDGE_B_SECRET", "EDGE_C_SECRET", "EDGE_U_SECRET"):
         env[key] = secrets.token_hex(24)
     envfile = WORK / "runtime.env"
@@ -203,3 +204,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

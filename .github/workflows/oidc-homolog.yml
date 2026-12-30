@@ -46,7 +46,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: DouglasKerkhoven/Junina_Front
-          ref: 2e66e85a284c10b2eb5091bce2f1a96f2893b3f3
+          ref: 71e080767cd6d12905c7511b6d851666076fe874
           path: frontend-src
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -95,6 +95,11 @@ jobs:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
         run: homologation/.work/venv/bin/python homologation/authorization_tests.py
+      - name: Run real tenant context checks
+        env:
+          HOME: ${{ github.workspace }}/homologation/.work/browser-home
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/homologation/.work/pw-browsers
+        run: homologation/.work/venv/bin/python homologation/tenant_tests.py
       - name: Run real Edge identity checks
         env:
           HOME: ${{ github.workspace }}/homologation/.work/browser-home
@@ -156,3 +161,4 @@ jobs:
             sudo rm /usr/local/share/ca-certificates/junina-homolog-runner.crt
             sudo update-ca-certificates --fresh
           fi
+

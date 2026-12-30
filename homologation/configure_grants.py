@@ -26,7 +26,8 @@ def main():
         admin.raise_for_status()
         headers = {"Authorization": "Bearer " + admin.json()["access_token"]}
         grants = ["services:", "  api:", "    environment:"]
-        for index, letter in enumerate("abc"):
+        subjects = {}
+        for index, letter in enumerate("abcdefgh"):
             response = session.get("https://id.junina.test:8443/admin/realms/junina-homolog/users",
                 params={"username": "operador-" + letter, "exact": "true"}, headers=headers, timeout=20)
             response.raise_for_status()
@@ -34,9 +35,25 @@ def main():
             if len(users) != 1 or users[0]["username"] != "operador-" + letter:
                 raise RuntimeError("Unexpected disposable user inventory")
             subject = str(uuid.UUID(users[0]["id"]))
+            subjects[letter] = subject
             if letter == "a":
                 operator_subject = subject
-            grants.append(f"      Authorization__HomologationGrants__{index}__Subject: {subject}")
+            if letter in "abc":
+                grants.append(f"      Authorization__HomologationGrants__{index}__Subject: {subject}")
+        tenants = [
+            {"id": "01900000-0000-7000-8000-000000000001", "name": "Tenant A", "status": "Active"},
+            {"id": "01900000-0000-7000-8000-000000000002", "name": "Tenant B", "status": "Active"},
+            {"id": "01900000-0000-7000-8000-000000000003", "name": "Tenant suspenso", "status": "Suspended"}]
+        assignments = [("a", 0, "Active"), ("b", 1, "Active"), ("c", 0, "Active"),
+                       ("d", 0, "Active"), ("d", 1, "Active"), ("f", 0, "Suspended"),
+                       ("g", 0, "Revoked"), ("h", 2, "Active")]
+        memberships = [{"id": f"01900000-0000-7000-9000-{i + 1:012d}", "tenantId": tenants[t]["id"],
+                        "issuer": ISSUER, "subject": subjects[u], "status": state, "authorizationVersion": 1}
+                       for i, (u, t, state) in enumerate(assignments)]
+        fixture = WORK / "tenant" / "memberships.json"
+        with fixture.open("x", encoding="utf-8") as output:
+            json.dump({"tenants": tenants, "memberships": memberships}, output)
+        os.chmod(fixture, 0o644)
         grants.append('      Edge__EnableHomologationRegistry: "true"')
         for index, letter in enumerate("abc"):
             client_id = "junina-edge-" + letter
@@ -78,3 +95,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
