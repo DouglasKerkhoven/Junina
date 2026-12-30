@@ -10,6 +10,21 @@ def replace_once(path: Path, old: str, new: str):
 
 
 def instrument(root: Path):
+    granular = root / "Security/Tenancy/GranularAuthorization.cs"
+    replace_once(granular, "using System.Net;", "using Microsoft.Extensions.Logging;\nusing System.Net;")
+    replace_once(granular, "public sealed class GranularAuthorizationClient(HttpClient http)",
+                 "public sealed class GranularAuthorizationClient(HttpClient http, ILogger<GranularAuthorizationClient> log)")
+    replace_once(granular, "            var scopes = response.IsSuccessStatusCode",
+                 """            log.LogInformation("JUNINA_GRANULAR_DIAG scopes=http-{Status}", (int)response.StatusCode);
+            var scopes = response.IsSuccessStatusCode""")
+    replace_once(granular, "            return new(response.StatusCode, scopes ?? []);",
+                 """            log.LogInformation("JUNINA_GRANULAR_DIAG scopes=count-{Count}", scopes?.Length ?? 0);
+            return new(response.StatusCode, scopes ?? []);""")
+    replace_once(granular, "catch (System.Text.Json.JsonException) { return new(HttpStatusCode.ServiceUnavailable, []); }",
+                 """catch (System.Text.Json.JsonException) {
+            log.LogInformation("JUNINA_GRANULAR_DIAG scopes=json");
+            return new(HttpStatusCode.ServiceUnavailable, []);
+        }""")
     client = root / "Security/Tenancy/TenantClient.cs"
     replace_once(client, "using System.Net;", "using Microsoft.Extensions.Logging;\nusing System.Net;")
     replace_once(client, "public sealed class TenantClient(HttpClient http) : ITenantClient",

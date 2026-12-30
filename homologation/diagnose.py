@@ -29,6 +29,8 @@ for service in ("api", "frontend", "keycloak"):
                              r"refresh=(?:start|Success|Denied|Unavailable|Unauthenticated|cancelled|skipped)|"
                              r"(?:list|resolve)=(?:start|http-[0-9]{3}|session-expired|transport|json))", data)
         print("frontend tenant diagnostics:", ", ".join(markers[-30:]) or "none")
+        granular = re.findall(r"JUNINA_GRANULAR_DIAG scopes=(?:http-[0-9]{3}|count-[0-9]+|json)", data)
+        print("frontend granular diagnostics:", ", ".join(granular[-30:]) or "none")
     print(service, "exception types:", ", ".join(sorted(set(re.findall(r"\b[A-Za-z][A-Za-z0-9]*Exception\b", data)))) or "none")
     print(service, "error codes:", ", ".join(c for c in codes if c in data.lower()) or "none")
     print(service, "markers:", ", ".join(c for c in phrases if c.lower() in data.lower()) or "none")

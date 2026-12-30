@@ -65,6 +65,12 @@ def main():
                 call("a", B, "/scopes", 403), resource("a", A, "Product", rid(2, 13), 404)))
             results.case("No membership and device identity are denied", lambda: (
                 call("e", A, "/scopes", 403), call("edge", A, "/scopes", 401)))
+            def effective_scopes():
+                for tenant in (A, B):
+                    scopes = call("d", tenant, "/scopes").json()
+                    if not any(s["kind"] == "Company" and "product.create" in s["permissions"] for s in scopes):
+                        raise HarnessError("missing-company-permission")
+            results.case("Effective scopes for both memberships", effective_scopes)
             results.case("Establishment event and inventory ownership", lambda: (
                 resource("c", A, "Establishment", rid(1, 11)), resource("c", A, "Event", rid(1, 12)),
                 resource("c", A, "Event", rid(1, 22), 404)))
@@ -119,19 +125,28 @@ def main():
             results.case("Concurrent requests remain isolated", concurrent_reads)
             def ui():
                 context = browser.new_context()
+                stage = "login"
                 try:
                     page = context.new_page()
                     page.goto(FRONT + "/account/login?reauthenticate=true", wait_until="domcontentloaded")
                     login(page, "d")
                     page.wait_for_url(FRONT + "/", timeout=60000)
+                    stage = "selector"
                     selector = page.locator("#tenant-choice")
                     selector.wait_for(timeout=45000)
+                    stage = "select-first"
                     selector.select_option(A)
                     panel = page.locator('[aria-label="Autorização granular experimental"]')
+                    stage = "first-permissions"
                     expect(panel).to_contain_text("product.create", timeout=30000)
+                    stage = "select-second"
                     selector.select_option(B)
+                    stage = "second-permissions"
                     expect(panel).to_contain_text(rid(2, 10), timeout=30000)
+                    stage = "clear-old-permissions"
                     expect(panel).not_to_contain_text(rid(1, 10), timeout=30000)
+                except Exception:
+                    raise HarnessError("browser-stage-" + stage) from None
                 finally:
                     context.close()
             results.case("Browser switches authorized scopes without stale permissions", ui)
