@@ -20,6 +20,7 @@ namespace curitibano.microservico.junina
             builder.Services.AddSecurityAudit(builder.Configuration, builder.Environment);
             builder.Services.AddApiSecurity(builder.Configuration, builder.Environment);
             builder.Services.AddTenantLab(builder.Configuration, builder.Environment);
+            builder.Services.AddTenantPersistenceLab(builder.Configuration, builder.Environment);
             builder.Services.AddSignalR();
             // Add services to the container.
 
@@ -73,9 +74,9 @@ namespace curitibano.microservico.junina
 
             app.MapControllers();
             app.MapTenantLab();
+            app.MapTenantPersistenceLab();
 
             app.Run();
         }
     }
 }
-
