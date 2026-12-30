@@ -87,7 +87,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libnss3-tools
           python3 -m venv homologation/.work/venv
-          homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.32.5
+          homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.33.0
           PLAYWRIGHT_BROWSERS_PATH="$PWD/homologation/.work/pw-browsers" homologation/.work/venv/bin/python -m playwright install --with-deps chromium
           sudo install -m 0644 homologation/.work/tls/ca.crt /usr/local/share/ca-certificates/junina-homolog-runner.crt
           sudo update-ca-certificates
@@ -97,7 +97,7 @@ jobs:
       - name: Audit Python laboratory dependencies
         shell: bash
         run: |
-          printf '%s\n' 'playwright==1.57.0' 'requests==2.32.5' > "$RUNNER_TEMP/junina-requirements.txt"
+          printf '%s\n' 'playwright==1.57.0' 'requests==2.33.0' > "$RUNNER_TEMP/junina-requirements.txt"
           python3 -m venv "$RUNNER_TEMP/junina-pip-audit"
           "$RUNNER_TEMP/junina-pip-audit/bin/pip" install pip-audit==2.9.0
           "$RUNNER_TEMP/junina-pip-audit/bin/pip-audit" --strict -r "$RUNNER_TEMP/junina-requirements.txt"

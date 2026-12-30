@@ -14,6 +14,8 @@ A matriz de rastreabilidade identifica componentes e testes. O modelo STRIDE e a
 
 ## Análises
 
+A auditoria Python identificou PYSEC-2026-2275 em requests 2.32.5. O laboratório passou a usar 2.33.0 conforme o advisory publicado em https://osv.dev/vulnerability/PYSEC-2026-2275. O CI deve confirmar a correção.
+
 Os workflows consultam advisories NuGet para dependências diretas e transitivas e reprovam severidades alta e crítica. O laboratório audita as dependências Python com pip-audit e gera inventário dos pacotes e imagens usadas. O scanner de segredos verifica formatos conhecidos em arquivos rastreados no HEAD e os logs do laboratório são verificados separadamente. A análise não cobre todo o histórico Git, formatos arbitrários, imagens por CVE nem configuração de produção. Avaliar scanner de imagens e análise estática adicional antes da produção.
 
 ## Limitações e decisões

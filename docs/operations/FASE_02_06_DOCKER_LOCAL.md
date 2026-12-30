@@ -29,7 +29,7 @@ git -C "$lab/Junina_Front" rev-parse HEAD
 cd "$lab/Junina"
 python3 homologation/prepare.py --frontend "$lab/Junina_Front"
 python3 -m venv homologation/.work/venv
-homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.32.5
+homologation/.work/venv/bin/pip install playwright==1.57.0 requests==2.33.0
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/homologation/.work/pw-browsers"
 homologation/.work/venv/bin/python -m playwright install chromium
 export HOME="$PWD/homologation/.work/browser-home"
