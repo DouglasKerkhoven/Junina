@@ -103,8 +103,16 @@ def main():
             def ui():
                 context = browser.new_context()
                 stage = "login"
+                circuit_statuses = []
+                page_errors = []
+                page = None
                 try:
                     page = context.new_page()
+                    # Record bounded categories only. URLs and browser messages can contain tokens.
+                    from urllib.parse import urlsplit
+                    page.on("response", lambda response: circuit_statuses.append(response.status)
+                            if urlsplit(response.url).path.startswith("/_blazor") else None)
+                    page.on("pageerror", lambda _: page_errors.append(1))
                     page.goto(FRONT + "/account/login?reauthenticate=true", wait_until="domcontentloaded")
                     login(page, "d")
                     page.wait_for_url(FRONT + "/", timeout=60000)
@@ -123,7 +131,24 @@ def main():
                     selector.select_option(B)
                     expect(active).to_contain_text("Tenant B", timeout=30000)
                 except Exception as exc:
-                    raise HarnessError("tenant-ui-" + stage + "-" + type(exc).__name__) from None
+                    status = "unknown"
+                    if page is not None:
+                        try:
+                            panel = page.locator('aside[aria-label="Contexto multiempresa em homologação"]')
+                            if panel.count():
+                                text = panel.inner_text(timeout=2000)
+                                status = next((label for marker, label in [
+                                    ("Renove sua sessão", "unauthenticated"),
+                                    ("Contexto indisponível", "unavailable"),
+                                    ("Nenhum vínculo ativo", "empty"),
+                                    ("Seleção não autorizada", "denied"),
+                                    ("Selecionar tenant", "selector"),
+                                ] if marker in text), "panel")
+                        except Exception:
+                            pass
+                    codes = ",".join(str(x) for x in sorted(set(circuit_statuses))) or "none"
+                    raise HarnessError(f"tenant-ui-{stage}-{type(exc).__name__}-panel-{status}"
+                                       f"-circuit-{codes}-pageerrors-{len(page_errors)}") from None
                 finally:
                     context.close()
             results.case("Browser selects and switches validated tenant with global-data warning", ui)
