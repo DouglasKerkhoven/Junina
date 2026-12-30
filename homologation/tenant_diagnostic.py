@@ -14,6 +14,12 @@ def instrument(root: Path):
     replace_once(client, "using System.Net;", "using Microsoft.Extensions.Logging;\nusing System.Net;")
     replace_once(client, "public sealed class TenantClient(HttpClient http) : ITenantClient",
                  "public sealed class TenantClient(HttpClient http, ILogger<TenantClient> log) : ITenantClient")
+    replace_once(client, "    {\n        try\n        {\n            using var request",
+                 """    {
+        log.LogInformation("JUNINA_TENANT_DIAG {Route}=start", tenant is null ? "list" : "resolve");
+        try
+        {
+            using var request""")
     replace_once(client, "using var response = await http.SendAsync(request, ct);",
                  """using var response = await http.SendAsync(request, ct);
             log.LogInformation("JUNINA_TENANT_DIAG {Route}=http-{Status}",
@@ -39,3 +45,14 @@ def instrument(root: Path):
     {
         log.LogInformation("JUNINA_TENANT_DIAG identity={Presence}",
             string.IsNullOrWhiteSpace(identity) ? "missing" : "present");""")
+    replace_once(state, "        var reply = await client.ListAsync(ct);",
+                 """        log.LogInformation("JUNINA_TENANT_DIAG refresh=start");
+            var reply = await client.ListAsync(ct);
+            log.LogInformation("JUNINA_TENANT_DIAG refresh={Status}", reply.Status);""")
+    replace_once(state, "            if (selected is { } id) await SelectAsync(id, version);\n        }\n"
+                 "        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }",
+                 """            if (selected is { } id) await SelectAsync(id, version);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+            log.LogInformation("JUNINA_TENANT_DIAG refresh=cancelled");
+        }""")
