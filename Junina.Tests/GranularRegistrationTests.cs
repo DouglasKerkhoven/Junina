@@ -34,6 +34,37 @@ public sealed class GranularRegistrationTests
         Assert.Empty(services);
     }
     private sealed record Scope(Guid TenantId) : ITenantOperationScope;
+    [Fact] public async Task SeederRemovesOnlyItsOwnDatabaseOnStopAndCanRestart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "junina-auth-lab-" + Guid.NewGuid().ToString("N") + ".sqlite");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            ["AuthorizationLab:Enabled"] = "true", ["AuthorizationLab:SeedDatabase"] = "true",
+            ["AuthorizationLab:SourcePath"] = Path.Combine(Path.GetTempPath(), "unused-auth.json"),
+            ["AuthorizationLab:DatabasePath"] = path, ["TenantLab:Enabled"] = "true"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddGranularLab(config, new Host("Homologation"));
+        using var provider = services.BuildServiceProvider();
+        var seed = provider.GetServices<IHostedService>().Single();
+        Assert.False(File.Exists(path));
+        await seed.StartAsync(default);
+        try { Assert.True(File.Exists(path)); }
+        finally { await seed.StopAsync(default); }
+        Assert.False(File.Exists(path));
+        using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        try
+        {
+            await Assert.ThrowsAsync<IOException>(() => seed.StartAsync(default));
+            await seed.StopAsync(default);
+            Assert.True(File.Exists(path));
+        }
+        finally { File.Delete(path); }
+        await seed.StartAsync(default);
+        try { Assert.True(File.Exists(path)); }
+        finally { await seed.StopAsync(default); }
+        Assert.False(File.Exists(path));
+    }
     [Fact] public async Task SeederCreatesOnlyAnExclusiveTemporaryDatabase()
     {
         var path = Path.Combine(Path.GetTempPath(), "junina-auth-lab-" + Guid.NewGuid().ToString("N") + ".sqlite");

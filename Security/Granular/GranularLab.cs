@@ -66,10 +66,17 @@ public static class AuthorizationLabIds
 // This service creates only a new, uniquely named SQLite laboratory file. No migrations are run.
 internal sealed class AuthorizationLabSeeder(IConfiguration config) : IHostedService
 {
+    private string? ownedPath;
     public async Task StartAsync(CancellationToken ct)
     {
         var path = LabDatabaseOptions.PathFor(config);
         using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        ownedPath = path;
+        try { await SeedAsync(path, ct); }
+        catch { RemoveOwnedDatabase(); throw; }
+    }
+    private async Task SeedAsync(string path, CancellationToken ct)
+    {
         var options = LabDatabaseOptions.Open(config);
         using (var schema = new TenantLabDbContext(options, new LabScope(AuthorizationLabIds.TenantA)))
         {
@@ -100,7 +107,17 @@ internal sealed class AuthorizationLabSeeder(IConfiguration config) : IHostedSer
             await db.SaveChangesAsync(ct);
         }
     }
-    public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+    private void RemoveOwnedDatabase()
+    {
+        if (ownedPath is not { } path) return;
+        File.Delete(path);
+        ownedPath = null;
+    }
+    public Task StopAsync(CancellationToken ct)
+    {
+        RemoveOwnedDatabase();
+        return Task.CompletedTask;
+    }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
